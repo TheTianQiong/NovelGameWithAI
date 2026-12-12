@@ -3,6 +3,8 @@
 由你自己的 AI 驱动的三端文字游戏平台。网页端 + Windows 桌面端 + 安卓端，一套 Kotlin 代码，桌面与手机端使用 Skia 原生渲染，不使用 Electron / WebView。
 
 > 当前版本：`0.4.2(2026121202)` · 桌面 / 安卓 / WebAssembly 三端可编译运行
+>
+> GitHub：<https://github.com/TheTianQiong/NovelGameWithAI>
 
 ---
 
@@ -199,4 +201,4 @@ docs/                      架构、协议、世界包、构建说明
 
 ## 许可
 
-本项目为私有项目模板，未附带开源许可证。使用前请自行确认第三方依赖（Compose Multiplatform、Kotlin、kotlinx 等）的许可条款。
+本项目为公开仓库，未附带开源许可证。使用前请自行确认第三方依赖（Compose Multiplatform、Kotlin、kotlinx 等）的许可条款。
