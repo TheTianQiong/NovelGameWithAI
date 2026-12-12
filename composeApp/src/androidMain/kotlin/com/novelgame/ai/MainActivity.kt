@@ -1,0 +1,32 @@
+package com.novelgame.ai
+
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import com.novelgame.ai.app.AppEnv
+import com.novelgame.ai.core.net.JvmHttp
+import com.novelgame.ai.core.storage.FileStore
+import com.novelgame.ai.core.util.installCrashHandler
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        installCrashHandler()
+        enableEdgeToEdge()
+        val systemInfo = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) · " +
+            "${Build.MANUFACTURER} ${Build.MODEL}"
+        setContent {
+            App(
+                AppEnv(
+                    store = FileStore(filesDir.absolutePath),
+                    http = JvmHttp(),
+                    platformName = "Android",
+                    dataDir = filesDir.absolutePath,
+                    systemInfo = systemInfo,
+                )
+            )
+        }
+    }
+}

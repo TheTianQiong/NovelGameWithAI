@@ -1,0 +1,328 @@
+package com.novelgame.ai.core.engine
+
+import com.novelgame.ai.core.model.CharacterSetup
+import com.novelgame.ai.core.model.GameState
+import com.novelgame.ai.core.model.InventoryItem
+import com.novelgame.ai.core.model.TurnResponse
+import com.novelgame.ai.core.model.WorldPack
+import com.novelgame.ai.core.util.clamp
+
+data class ApplyResult(
+    val state: GameState,
+    val logs: List<String>,
+    val ending: String? = null,
+    val death: Boolean = false,
+)
+
+/**
+ * 本地数值引擎：AI 只给变化量，这里负责所有夹取、死亡判定与状态一致性。
+ */
+object GameEngine {
+
+    fun createState(pack: WorldPack, setup: CharacterSetup): GameState {
+        val values = mutableMapOf<String, Int>()
+        pack.stats.forEach { values[it.key] = it.start }
+        pack.attributes.forEach { values[it.key] = it.start }
+        pack.resources.forEach { values[it.key] = it.start }
+        setup.attrs.forEach { (k, v) -> if (pack.attr(k) != null) values[k] = v }
+
+        val maxMods = mutableMapOf<String, Int>()
+        val origin = pack.creation.origins.firstOrNull { it.id == setup.originId }
+        val talents = pack.creation.talents.filter { it.id in setup.talentIds }
+
+        fun applyMods(mods: Map<String, Int>) {
+            for ((k, v) in mods) {
+                if (k.startsWith("max.")) {
+                    val target = k.removePrefix("max.")
+                    maxMods[target] = (maxMods[target] ?: 0) + v
+                } else {
+                    values[k] = (values[k] ?: 0) + v
+                }
+            }
+        }
+        origin?.mods?.let(::applyMods)
+        talents.forEach { applyMods(it.mods) }
+
+        pack.stats.forEach { def ->
+            val max = def.max + (maxMods[def.key] ?: 0)
+            values[def.key] = clamp(values[def.key] ?: def.start, 0, max)
+        }
+        pack.attributes.forEach { def ->
+            values[def.key] = clamp(values[def.key] ?: def.start, 1, def.max)
+        }
+        pack.resources.forEach { def ->
+            val v = values[def.key] ?: def.start
+            values[def.key] = clamp(v, if (def.allowNegative) minOf(0, def.min) else def.min, def.max)
+        }
+
+        val items = mutableListOf<InventoryItem>()
+        pack.startingItems.forEach { raw ->
+            val (name, qty) = parseItemSpec(raw)
+            if (name.isNotBlank()) addItem(items, name, qty)
+        }
+        origin?.items?.forEach { raw ->
+            val (name, qty) = parseItemSpec(raw)
+            if (name.isNotBlank()) addItem(items, name, qty)
+        }
+
+        val relations = pack.npcs.filter { it.startFavor != 0 }.associate { it.id to it.startFavor }
+        val path = pack.creation.paths.firstOrNull { it.id == setup.pathId }
+
+        return GameState(
+            name = setup.name.trim(),
+            codeName = setup.codeName.trim().ifBlank { setup.name.trim().take(4) },
+            gender = setup.gender,
+            age = setup.age,
+            appearance = setup.appearance,
+            originId = setup.originId,
+            pathId = setup.pathId,
+            talentIds = setup.talentIds,
+            values = values,
+            maxMods = maxMods,
+            relations = relations,
+            inventory = items,
+            location = pack.opening?.scene.orEmpty(),
+            timeLabel = pack.opening?.time.orEmpty(),
+            goal = path?.goal.orEmpty(),
+            note = setup.note,
+            title = path?.name ?: "初入此界",
+        )
+    }
+
+    fun apply(pack: WorldPack, state: GameState, resp: TurnResponse): ApplyResult {
+        val logs = mutableListOf<String>()
+        val values = state.values.toMutableMap()
+        var level = state.level
+        var exp = state.exp
+
+        for ((rawKey, delta) in resp.deltas) {
+            if (delta == 0) continue
+            when (rawKey) {
+                "level" -> {
+                    val newLevel = (level + delta).coerceAtLeast(1)
+                    if (newLevel != level) logs += "等级 ${if (delta > 0) "+" else ""}$delta"
+                    level = newLevel
+                }
+                "exp" -> {
+                    exp = clamp(exp + delta, 0, 100)
+                    logs += "经验 ${signed(delta)}"
+                }
+                else -> {
+                    val def = pack.stat(rawKey)
+                    val attr = pack.attr(rawKey)
+                    val res = pack.resource(rawKey)
+                    val old = values[rawKey] ?: 0
+                    val new = old + delta
+                    val clamped = when {
+                        def != null -> clamp(new, 0, statMax(pack, state, def.key))
+                        attr != null -> clamp(new, 1, attr.max)
+                        res != null -> clamp(
+                            new,
+                            if (res.allowNegative) minOf(0, res.min) else res.min,
+                            res.max,
+                        )
+                        else -> clamp(new, -999999, 999999)
+                    }
+                    values[rawKey] = clamped
+                    val label = def?.label ?: attr?.label ?: res?.label ?: rawKey
+                    if (clamped != old) logs += "$label ${signed(clamped - old)}"
+                }
+            }
+        }
+
+        val conditions = state.conditions.toMutableList()
+        for (raw in resp.conditions) {
+            val s = raw.trim()
+            if (s.isBlank()) continue
+            when {
+                s.startsWith("-") -> {
+                    val name = s.removePrefix("-").trim()
+                    if (conditions.remove(name)) logs += "解除 $name"
+                }
+                s.startsWith("+") -> {
+                    val name = s.removePrefix("+").trim()
+                    if (name.isNotBlank() && name !in conditions) {
+                        conditions += name
+                        logs += "获得状态 $name"
+                    }
+                }
+                else -> if (s !in conditions) {
+                    conditions += s
+                    logs += "获得状态 $s"
+                }
+            }
+        }
+
+        val inventory = state.inventory.toMutableList()
+        for (raw in resp.items) {
+            applyItemChange(inventory, raw.trim(), logs)
+        }
+
+        val relations = state.relations.toMutableMap()
+        for ((rawKey, delta) in resp.relations) {
+            val npc = pack.npc(rawKey)
+            val id = npc?.id ?: rawKey
+            if (delta == 0) continue
+            val old = relations[id] ?: 0
+            val new = clamp(old + delta, 0, 120)
+            relations[id] = new
+            val label = npc?.name ?: rawKey
+            logs += "好感 $label ${signed(new - old)}"
+        }
+
+        val flags = state.flags.toMutableMap()
+        flags.putAll(resp.flags)
+
+        // 高负荷类数值自动追加 / 解除状态
+        pack.stats.filter { it.highIsBad }.forEach { def ->
+            val cur = values[def.key] ?: return@forEach
+            val max = statMax(pack, state, def.key)
+            val ratio = if (max <= 0) 0f else cur.toFloat() / max
+            val overload = "${def.label}过载"
+            val runaway = "${def.label}失控"
+            if (ratio < 0.8f) {
+                conditions.remove(overload)
+                conditions.remove(runaway)
+            } else if (ratio >= 0.95f) {
+                if (runaway !in conditions) conditions += runaway
+                conditions.remove(overload)
+            } else {
+                if (overload !in conditions) conditions += overload
+                conditions.remove(runaway)
+            }
+        }
+
+        var ending = resp.ending?.takeIf { it.isNotBlank() }
+        var deathReason: String? = state.deathReason
+        var death = false
+        if (ending == null) {
+            val fatal = pack.stats.firstOrNull { it.fatalAtZero && (values[it.key] ?: 0) <= 0 }
+            if (fatal != null) {
+                death = true
+                deathReason = "${fatal.label}归零"
+                ending = when (fatal.key) {
+                    "hp" -> "你的生命走到了尽头。"
+                    else -> "${fatal.label}归零，你的意识沉入黑暗。"
+                }
+            }
+        }
+
+        val newState = state.copy(
+            values = values,
+            level = level,
+            exp = exp,
+            conditions = conditions.distinct(),
+            inventory = inventory,
+            relations = relations,
+            flags = flags,
+            timeLabel = resp.time?.takeIf { it.isNotBlank() } ?: state.timeLabel,
+            location = resp.scene?.takeIf { it.isNotBlank() } ?: state.location,
+            goal = resp.goal?.takeIf { it.isNotBlank() } ?: state.goal,
+            deathReason = deathReason,
+        )
+        return ApplyResult(newState, logs, ending, death)
+    }
+
+    fun statMax(pack: WorldPack, state: GameState, key: String): Int {
+        val base = pack.stat(key)?.max ?: 100
+        return (base + (state.maxMods[key] ?: 0)).coerceAtLeast(1)
+    }
+
+    fun compactState(pack: WorldPack, state: GameState): String {
+        val sb = StringBuilder()
+        sb.append(state.codeName.ifBlank { state.name })
+        sb.append('/').append(state.gender).append('/').append(state.age)
+        sb.append("|Lv").append(state.level)
+        if (state.title.isNotBlank()) sb.append(' ').append(state.title)
+        if (state.name.isNotBlank() && state.name != state.codeName) {
+            sb.append("|name=").append(state.name)
+        }
+        pack.creation.origins.firstOrNull { it.id == state.originId }?.let {
+            sb.append("|origin=").append(it.name)
+        }
+        if (state.appearance.isNotBlank()) sb.append("|appearance=").append(state.appearance.take(30))
+        if (state.exp > 0) sb.append("|exp=").append(state.exp)
+
+        val statParts = pack.stats.map { def ->
+            val max = statMax(pack, state, def.key)
+            "${def.key}=${state.values[def.key] ?: 0}/$max"
+        }
+        if (statParts.isNotEmpty()) sb.append("|").append(statParts.joinToString(" "))
+
+        val attrParts = pack.attributes.map { "${it.key}=${state.values[it.key] ?: 0}" }
+        if (attrParts.isNotEmpty()) sb.append("|").append(attrParts.joinToString(" "))
+
+        val resParts = pack.resources.map { "${it.key}=${state.values[it.key] ?: 0}" }
+        if (resParts.isNotEmpty()) sb.append("|").append(resParts.joinToString(" "))
+
+        if (state.conditions.isNotEmpty()) sb.append("|cond=").append(state.conditions.joinToString("、"))
+        if (state.location.isNotBlank()) sb.append("|loc=").append(state.location)
+        if (state.timeLabel.isNotBlank()) sb.append("|time=").append(state.timeLabel)
+        if (state.relations.isNotEmpty()) {
+            val rel = state.relations.entries.sortedByDescending { it.value }.take(8).joinToString("、") { (id, v) ->
+                val name = pack.npc(id)?.name ?: id
+                "$name:$v"
+            }
+            sb.append("|rel=").append(rel)
+        }
+        if (state.inventory.isNotEmpty()) {
+            sb.append("|inv=").append(state.inventory.joinToString("、") { "${it.name}x${it.qty}" })
+        }
+        if (state.goal.isNotBlank()) sb.append("|goal=").append(state.goal)
+        if (state.flags.isNotEmpty()) {
+            sb.append("|flags=").append(
+                state.flags.entries.take(8).joinToString("、") { "${it.key}:${it.value}" }
+            )
+        }
+        if (state.note.isNotBlank()) sb.append("|背景=").append(state.note.take(60))
+        return sb.toString()
+    }
+
+    private fun signed(v: Int): String = if (v >= 0) "+$v" else "$v"
+
+    private fun applyItemChange(inventory: MutableList<InventoryItem>, raw: String, logs: MutableList<String>) {
+        if (raw.isBlank()) return
+        val sign = when {
+            raw.startsWith("-") || raw.startsWith("−") -> -1
+            raw.startsWith("+") -> 1
+            else -> 1
+        }
+        var text = raw.removePrefix("+").removePrefix("-").removePrefix("−").trim()
+        if (text.isBlank()) return
+        val qtyRegex = Regex("(?:[x×*]\\s*(\\d+))$")
+        val m = qtyRegex.find(text)
+        val qty = m?.groupValues?.get(1)?.toIntOrNull() ?: 1
+        if (m != null) text = text.substring(0, m.range.first).trim()
+        if (text.isBlank()) return
+        val idx = inventory.indexOfFirst { it.name == text }
+        if (sign < 0) {
+            if (idx >= 0) {
+                val item = inventory[idx]
+                val left = item.qty - qty
+                if (left <= 0) inventory.removeAt(idx) else inventory[idx] = item.copy(qty = left)
+                logs += "失去 $text x$qty"
+            }
+        } else {
+            if (idx >= 0) {
+                inventory[idx] = inventory[idx].copy(qty = inventory[idx].qty + qty)
+            } else {
+                inventory += InventoryItem(text, qty)
+            }
+            logs += "获得 $text x$qty"
+        }
+    }
+
+    private fun parseItemSpec(raw: String): Pair<String, Int> {
+        var text = raw.trim().removePrefix("+").trim()
+        if (text.isBlank()) return "" to 1
+        val m = Regex("(?:[x×*]\\s*(\\d+))$").find(text)
+        val qty = m?.groupValues?.get(1)?.toIntOrNull() ?: 1
+        if (m != null) text = text.substring(0, m.range.first).trim()
+        return text to qty.coerceAtLeast(1)
+    }
+
+    private fun addItem(list: MutableList<InventoryItem>, name: String, qty: Int) {
+        val idx = list.indexOfFirst { it.name == name }
+        if (idx >= 0) list[idx] = list[idx].copy(qty = list[idx].qty + qty) else list += InventoryItem(name, qty)
+    }
+}

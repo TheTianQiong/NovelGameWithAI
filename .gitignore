@@ -1,0 +1,26 @@
+# Gradle / Kotlin
+.gradle/
+build/
+**/build/
+local.properties
+.kotlin/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.fleet/
+
+# Node / web
+node_modules/
+kotlin-js-store/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 本地数据与密钥（如放在项目内请勿提交）
+/data/
+*.ngai
+*.bak

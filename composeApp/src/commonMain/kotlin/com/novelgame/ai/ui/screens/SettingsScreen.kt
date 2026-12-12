@@ -1,0 +1,1024 @@
+package com.novelgame.ai.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.novelgame.ai.app.AppLog
+import com.novelgame.ai.app.LocalApp
+import com.novelgame.ai.core.model.CloudSettings
+import com.novelgame.ai.core.model.ProviderConfig
+import com.novelgame.ai.core.model.S3Config
+import com.novelgame.ai.core.model.WebDavConfig
+import com.novelgame.ai.core.util.PlatformBackHandler
+import com.novelgame.ai.core.util.formatDate
+import com.novelgame.ai.core.util.newId
+import com.novelgame.ai.ui.components.DarkField
+import com.novelgame.ai.ui.components.GhostButton
+import com.novelgame.ai.ui.components.HintText
+import com.novelgame.ai.ui.components.IconAction
+import com.novelgame.ai.ui.components.Modal
+import com.novelgame.ai.ui.components.NeonPanel
+import com.novelgame.ai.ui.components.Pill
+import com.novelgame.ai.ui.components.PrimaryButton
+import com.novelgame.ai.ui.components.SectionLabel
+import com.novelgame.ai.ui.components.SettingSlider
+import com.novelgame.ai.ui.components.SettingSwitch
+import com.novelgame.ai.ui.theme.DefaultPalette
+import com.novelgame.ai.ui.theme.LocalAppFont
+import com.novelgame.ai.ui.theme.LocalPalette
+import com.novelgame.ai.ui.theme.Palette
+import com.novelgame.ai.ui.theme.ThemeStyles
+import kotlinx.coroutines.launch
+
+private enum class SettingsTab(val label: String, val hint: String) {
+    Ai("AI 服务", "服务商、密钥、模型与连接测试"),
+    Appearance("外观", "明暗模式、界面风格、字体、字号与密度"),
+    Context("上下文", "携带回合、剧情压缩与已读剧情浏览方式"),
+    Data("数据", "导入导出、本地统计与清空数据"),
+    Cloud("云同步", "WebDAV / S3 备份与用户设置同步"),
+    Logs("运行日志", "操作记录、错误、诊断报告与反馈信息"),
+    About("关于", "版本、设计原则、技术栈与反馈"),
+}
+
+@Composable
+fun SettingsScreen() {
+    val app = LocalApp.current
+    val p = LocalPalette.current
+    var active by remember { mutableStateOf<SettingsTab?>(null) }
+
+    PlatformBackHandler(enabled = active != null) { active = null }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconAction(
+                Icons.AutoMirrored.Outlined.ArrowBack,
+                if (active == null) "返回" else "返回设置分类",
+                p,
+            ) {
+                if (active == null) app.back() else active = null
+            }
+            Spacer(Modifier.width(4.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    active?.label ?: "设置",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    active?.hint ?: "${app.platformLabel()} · 本地优先",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = p.muted,
+                    maxLines = 1,
+                )
+            }
+            Pill("v${com.novelgame.ai.core.BuildInfo.VERSION}", p.green, p)
+        }
+
+        if (active == null) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Column(
+                    Modifier
+                        .widthIn(max = 900.dp)
+                        .fillMaxWidth()
+                        .align(Alignment.CenterHorizontally)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SettingsTab.entries.forEach { entry ->
+                        SettingsEntry(entry, p) { active = entry }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    HintText(
+                        "所有设置只保存在本机；云同步只上传不含密钥的用户偏好。",
+                        p,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+        } else {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Column(
+                    Modifier
+                        .widthIn(max = 900.dp)
+                        .fillMaxWidth()
+                        .align(Alignment.CenterHorizontally)
+                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    when (active) {
+                        SettingsTab.Ai -> AiTab(p)
+                        SettingsTab.Appearance -> AppearanceTab(p)
+                        SettingsTab.Context -> ContextTab(p)
+                        SettingsTab.Data -> DataTab(p)
+                        SettingsTab.Cloud -> CloudTab(p)
+                        SettingsTab.Logs -> LogsTab(p)
+                        SettingsTab.About -> AboutTab(p) { active = SettingsTab.Logs }
+                        null -> Unit
+                    }
+                    Spacer(Modifier.height(18.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsEntry(tab: SettingsTab, p: Palette, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .background(p.panelAlt.copy(alpha = 0.55f))
+            .border(1.dp, p.border.copy(alpha = 0.8f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val icon = when (tab) {
+            SettingsTab.Ai -> Icons.Outlined.SmartToy
+            SettingsTab.Appearance -> Icons.Outlined.Palette
+            SettingsTab.Context -> Icons.Outlined.Tune
+            SettingsTab.Data -> Icons.Outlined.Storage
+            SettingsTab.Cloud -> Icons.Outlined.CloudUpload
+            SettingsTab.Logs -> Icons.Outlined.BugReport
+            SettingsTab.About -> Icons.Outlined.Info
+        }
+        Box(
+            Modifier
+                .size(32.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                .background(p.accentBright.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = p.accentBright, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(tab.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            Text(tab.hint, style = MaterialTheme.typography.labelSmall, color = p.muted)
+        }
+        Text("›", style = MaterialTheme.typography.titleLarge, color = p.accentBright)
+    }
+}
+
+@Composable
+@OptIn(ExperimentalLayoutApi::class)
+private fun AiTab(p: Palette) {
+    val app = LocalApp.current
+    val settings = app.settings
+    var selectedId by remember { mutableStateOf(settings.activeProviderId) }
+    var draft by remember { mutableStateOf<ProviderConfig?>(null) }
+    var showKey by remember { mutableStateOf(false) }
+    var testing by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(selectedId, settings.providers) {
+        val current = settings.providers.firstOrNull { it.id == selectedId }
+        if (current != null && (draft == null || draft?.id != current.id)) {
+            draft = current
+        }
+    }
+
+    fun select(provider: ProviderConfig) {
+        val current = draft
+        val providers = if (current != null) {
+            app.settings.providers.map { if (it.id == current.id) current else it }
+        } else app.settings.providers
+        selectedId = provider.id
+        draft = providers.firstOrNull { it.id == provider.id } ?: provider
+        testResult = null
+        app.saveSettings(app.settings.copy(providers = providers, activeProviderId = provider.id))
+    }
+
+    NeonPanel(p, title = "AI 服务商", subtitle = "只保存在本机", accent = p.accentBright) {
+        Text(
+            "选择预设后填入 API Key 即可。所有 OpenAI 兼容服务（DeepSeek、Kimi、智谱、硅基流动、OpenRouter、Ollama、LM Studio、自建代理）都可用。",
+            style = MaterialTheme.typography.bodySmall,
+            color = p.muted,
+        )
+        Spacer(Modifier.height(10.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            settings.providers.forEach { provider ->
+                val configured = provider.apiKey.isNotBlank() || provider.baseUrl.contains("localhost")
+                val label = if (configured) "${provider.name} ·" else provider.name
+                Pill(
+                    label,
+                    if (provider.id == selectedId) p.accentBright else p.accent,
+                    p,
+                    filled = provider.id == selectedId,
+                    onClick = { select(provider) },
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GhostButton("＋ 新增配置", p) {
+                val np = ProviderConfig(
+                    id = newId("p_"),
+                    name = "自定义服务",
+                    baseUrl = "https://",
+                    model = "",
+                )
+                app.saveSettings(
+                    app.settings.copy(
+                        providers = app.settings.providers + np,
+                        activeProviderId = np.id,
+                    )
+                )
+                selectedId = np.id
+                draft = np
+                testResult = null
+            }
+        }
+    }
+
+    val d = draft
+    if (d == null) {
+        NeonPanel(p, title = "未选择服务商", accent = p.danger) {
+            HintText("请选择或新增一个服务商。", p)
+        }
+        return
+    }
+
+    NeonPanel(p, title = "编辑：${d.name}", accent = p.accent) {
+        DarkField(d.name, { draft = d.copy(name = it) }, "显示名称", p)
+        Spacer(Modifier.height(8.dp))
+        SectionLabel("接口类型", p)
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(
+                "openai" to "OpenAI 兼容",
+                "anthropic" to "Anthropic",
+                "gemini" to "Gemini",
+            ).forEach { (kind, label) ->
+                Pill(label, p.accent, p, filled = d.kind == kind, onClick = {
+                    draft = d.copy(kind = kind)
+                    testResult = null
+                })
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        DarkField(
+            d.baseUrl,
+            { draft = d.copy(baseUrl = it); testResult = null },
+            "Base URL",
+            p,
+            placeholder = "https://api.deepseek.com/v1",
+        )
+        Spacer(Modifier.height(8.dp))
+        DarkField(
+            d.apiKey,
+            { draft = d.copy(apiKey = it); testResult = null },
+            "API Key",
+            p,
+            placeholder = "sk-…",
+            password = !showKey,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            GhostButton(if (showKey) "隐藏密钥" else "显示密钥", p) { showKey = !showKey }
+            HintText("密钥会明文保存在本机数据目录；请勿分享导出文件。", p)
+        }
+        Spacer(Modifier.height(8.dp))
+        DarkField(
+            d.model,
+            { draft = d.copy(model = it); testResult = null },
+            "模型名",
+            p,
+            placeholder = "deepseek-chat",
+        )
+        Spacer(Modifier.height(8.dp))
+        DarkField(
+            d.smallModel,
+            { draft = d.copy(smallModel = it) },
+            "摘要模型（可选）",
+            p,
+            placeholder = "留空则复用主模型；可填更便宜的模型做记忆压缩",
+        )
+        Spacer(Modifier.height(6.dp))
+        SettingSlider(
+            "温度",
+            d.temperature.toFloat(),
+            0f..1.5f,
+            { draft = d.copy(temperature = it.toDouble()) },
+            p,
+            steps = 14,
+            valueLabel = { formatTwo(it) },
+        )
+        SettingSlider(
+            "单回合最大输出 Token",
+            d.maxTokens.toFloat(),
+            256f..4096f,
+            { draft = d.copy(maxTokens = it.toInt()) },
+            p,
+            steps = 14,
+            valueLabel = { it.toInt().toString() },
+        )
+        SettingSwitch("启用 JSON 模式", d.jsonMode, { draft = d.copy(jsonMode = it) }, p, "若服务商不支持会自动降级重试")
+        SettingSwitch("流式输出", d.stream, { draft = d.copy(stream = it) }, p, "逐字显示叙事；关闭后一次性返回")
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PrimaryButton("保存配置", p) {
+                val next = app.settings.providers.map { if (it.id == d.id) d else it }
+                    .let { list -> if (list.none { it.id == d.id }) list + d else list }
+                app.saveSettings(app.settings.copy(providers = next, activeProviderId = d.id))
+                testResult = "已保存"
+            }
+            PrimaryButton(if (testing) "测试中…" else "测试连接", p, enabled = !testing) {
+                // 测试前先落盘，避免填好 Key 后忘记保存
+                val next = app.settings.providers.map { if (it.id == d.id) d else it }
+                    .let { list -> if (list.none { it.id == d.id }) list + d else list }
+                app.saveSettings(app.settings.copy(providers = next, activeProviderId = d.id))
+                testing = true
+                testResult = null
+                app.scope.launch {
+                    val (ok, msg) = app.testProvider(d)
+                    testResult = (if (ok) "✓ " else "✗ ") + msg
+                    testing = false
+                }
+            }
+            if (app.settings.providers.size > 1) {
+                GhostButton("删除此配置", p) {
+                    val remaining = app.settings.providers.filter { it.id != d.id }
+                    val nextActive = remaining.firstOrNull()?.id ?: "deepseek"
+                    app.saveSettings(app.settings.copy(providers = remaining, activeProviderId = nextActive))
+                    selectedId = nextActive
+                    draft = remaining.firstOrNull()
+                    app.notify("已删除配置")
+                }
+            }
+        }
+        testResult?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (it.startsWith("✓")) p.green else p.gold,
+            )
+        }
+    }
+
+    NeonPanel(p, title = "连接提示", accent = p.gold) {
+        Text(
+            "· 国内直连：DeepSeek、Kimi、智谱、硅基流动通常可用；OpenAI、Anthropic、Gemini 可能需要镜像或代理地址。\n" +
+                "· Ollama / LM Studio 使用 http://localhost:11434/v1 与 http://localhost:1234/v1。\n" +
+                "· 网页端受浏览器 CORS 限制；若服务商不允许跨域，请填写自建反向代理地址。\n" +
+                "· 提示词前缀固定，多数服务商会自动命中上下文缓存，进一步降低费用。",
+            style = MaterialTheme.typography.bodySmall,
+            color = p.muted,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppearanceTab(p: Palette) {
+    val app = LocalApp.current
+    val settings = app.settings
+    val modes = listOf(
+        "system" to "跟随系统",
+        "light" to "浅色",
+        "dark" to "深色",
+    )
+    NeonPanel(p, title = "明暗模式", accent = p.accentBright) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            modes.forEach { (id, label) ->
+                Pill(label, p.accent, p, filled = settings.themeMode == id, onClick = {
+                    app.saveSettings(app.settings.copy(themeMode = id))
+                })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        HintText("跟随系统会读取设备的深浅色设置；桌面端由系统主题决定。切换后整个应用立即生效。", p)
+    }
+
+    NeonPanel(p, title = "界面风格", accent = p.accent) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ThemeStyles.forEach { style ->
+                Pill(style.label, p.accent, p, filled = settings.themeStyle == style.id, onClick = {
+                    app.saveSettings(app.settings.copy(themeStyle = style.id))
+                })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        val selected = ThemeStyles.firstOrNull { it.id == settings.themeStyle } ?: ThemeStyles.first()
+        Text(selected.hint, style = MaterialTheme.typography.bodySmall, color = p.muted)
+    }
+
+    NeonPanel(p, title = "字体与字号", accent = p.blue) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            buildList {
+                add("sans" to "黑体 · 思源黑体")
+                add("serif" to "宋体 · 思源宋体")
+                if (app.env.platformName != "Web") add("system" to "系统字体")
+            }.forEach { (id, label) ->
+                Pill(label, p.blue, p, filled = settings.fontFamilyId == id, onClick = {
+                    app.saveSettings(app.settings.copy(fontFamilyId = id))
+                })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        SettingSlider(
+            "字号",
+            settings.fontSize,
+            13f..22f,
+            { app.saveSettings(app.settings.copy(fontSize = it)) },
+            p,
+            steps = 8,
+            valueLabel = { "${it.toInt()}sp" },
+        )
+        SettingSlider(
+            "界面密度",
+            settings.uiScale,
+            0.75f..1.10f,
+            { app.saveSettings(app.settings.copy(uiScale = it)) },
+            p,
+            steps = 6,
+            valueLabel = { "${(it * 100).toInt()}%" },
+        )
+        HintText(
+            "字号控制文字大小；界面密度同时缩放按钮、间距、卡片与圆角。默认 90%，觉得元素过大可继续调低。字体文件随应用内置，三端显示一致。",
+            p,
+        )
+    }
+
+    NeonPanel(p, title = "预览", accent = p.gold) {
+        Text(
+            "雨声落在窗沿。你翻开一页旧档案，纸页上有淡淡的机油味。",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill("安全", p.green, p)
+            Pill("风险", p.danger, p)
+            PrimaryButton("示例按钮", p) {}
+        }
+    }
+}
+
+@Composable
+private fun ContextTab(p: Palette) {
+    val app = LocalApp.current
+    val settings = app.settings
+    NeonPanel(p, title = "上下文与省流", accent = p.green) {
+        SettingSlider(
+            "携带最近回合数",
+            settings.contextTurns.toFloat(),
+            2f..20f,
+            { app.saveSettings(app.settings.copy(contextTurns = it.toInt())) },
+            p,
+            steps = 17,
+            valueLabel = { it.toInt().toString() },
+        )
+        SettingSwitch(
+            "自动压缩旧剧情",
+            settings.autoSummarize,
+            { app.saveSettings(app.settings.copy(autoSummarize = it)) },
+            p,
+            "把较早回合合并成短档案，避免历史无限增长",
+        )
+        SettingSlider(
+            "每多少回合压缩一次",
+            settings.summarizeEvery.toFloat(),
+            4f..40f,
+            { app.saveSettings(app.settings.copy(summarizeEvery = it.toInt())) },
+            p,
+            steps = 35,
+            valueLabel = { it.toInt().toString() },
+        )
+        SettingSwitch(
+            "显示协议原文",
+            settings.showProtocolDebug,
+            { app.saveSettings(app.settings.copy(showProtocolDebug = it)) },
+            p,
+            "在回合卡片下查看 AI 返回的原始 JSON，便于调试世界包",
+        )
+        Spacer(Modifier.height(8.dp))
+        HintText(
+            "每次请求 = 固定系统提示词 + 最近 ${settings.contextTurns} 回合 + 前情档案 + 相关设定 + 当前状态。系统提示词不变，可命中前缀缓存。",
+            p,
+        )
+    }
+    NeonPanel(p, title = "已读剧情浏览", accent = p.blue) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("vertical" to "纵向滚动", "horizontal" to "横向翻页").forEach { (id, label) ->
+                Pill(label, p.blue, p, filled = settings.historyLayout == id, onClick = {
+                    app.saveSettings(app.settings.copy(historyLayout = id))
+                })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        HintText(
+            if (settings.historyLayout == "horizontal") {
+                "游戏内一次显示一个回合：左右滑动，或点击「上一轮 / 下一轮」查看已发生的剧情；最新回合仍会自动跟进。"
+            } else {
+                "游戏内连续滚动全部已发生回合。若屏幕较窄，可改为横向翻页，一次专注一个回合。"
+            },
+            p,
+        )
+    }
+
+    NeonPanel(p, title = "Token 都花在哪", accent = p.accent) {
+        Text(
+            "输出端：AI 只返回约 80~150 Token 的紧凑 JSON，而不是 800~1500 Token 的整套 LaTeX 界面。\n" +
+                "输入端：不再每回合重发状态卡与完整世界书；旧历史折叠；创角与开局选项本地完成。\n" +
+                "保守估计：每回合可省 600~900 Token，长篇游戏省得更多。",
+            style = MaterialTheme.typography.bodySmall,
+            color = p.muted,
+        )
+    }
+}
+
+@Composable
+private fun DataTab(p: Palette) {
+    val app = LocalApp.current
+    val clipboard = LocalClipboardManager.current
+    var exportText by remember { mutableStateOf<String?>(null) }
+    var importOpen by remember { mutableStateOf(false) }
+    var importText by remember { mutableStateOf("") }
+    var includeSettings by remember { mutableStateOf(true) }
+    var importMessage by remember { mutableStateOf<String?>(null) }
+    var stats by remember { mutableStateOf<String?>(null) }
+    var confirmWipe by remember { mutableStateOf(false) }
+
+    LaunchedEffect(app.saves) {
+        val all = app.repo.allSaves()
+        val turns = all.sumOf { it.turns.size }
+        val prompt = all.sumOf { it.usage.promptTokens }
+        val completion = all.sumOf { it.usage.completionTokens }
+        val saved = all.sumOf { it.usage.savedEstimate }
+        stats = "存档 ${all.size} 个 · 回合 $turns · 输入 ${formatTokens(prompt)} / 输出 ${formatTokens(completion)} · 估算节省 ${formatTokens(saved)} Token"
+    }
+
+    NeonPanel(p, title = "本地数据", accent = p.accentBright) {
+        Text(stats ?: "统计中…", style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(6.dp))
+        HintText("数据目录：${app.env.dataDir}", p)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton("导出全部数据", p) {
+                app.scope.launch {
+                    runCatching { app.exportBundleSuspend() }
+                        .onSuccess { exportText = it }
+                        .onFailure { app.notify("导出失败：${it.message ?: "未知错误"}") }
+                }
+            }
+            GhostButton("导入数据", p) {
+                importMessage = null
+                importOpen = true
+            }
+        }
+    }
+
+    NeonPanel(p, title = "删除本地数据", accent = p.danger) {
+        Text(
+            "删除所有存档与自定义世界包，保留 API 配置。操作不可撤销，建议先导出。",
+            style = MaterialTheme.typography.bodySmall,
+            color = p.muted,
+        )
+        Spacer(Modifier.height(10.dp))
+        if (!confirmWipe) {
+            GhostButton("清空存档与世界包", p) { confirmWipe = true }
+        } else {
+            com.novelgame.ai.ui.components.ConfirmRow(
+                palette = p,
+                message = "确定清空？此操作不可恢复。",
+                confirmText = "确认清空",
+                onConfirm = {
+                    confirmWipe = false
+                    app.wipeAll()
+                },
+                onCancel = { confirmWipe = false },
+            )
+        }
+    }
+
+    val text = exportText
+    if (text != null) {
+        Modal("导出数据", p, { exportText = null }) {
+            Text(
+                "已生成 ${text.length} 字符的 JSON。包含存档、自定义世界包与 API 配置（含明文密钥），请妥善保管。",
+                style = MaterialTheme.typography.bodySmall,
+                color = p.muted,
+            )
+            Spacer(Modifier.height(8.dp))
+            DarkField(
+                value = text,
+                onValueChange = {},
+                label = "导出内容（可全选复制）",
+                palette = p,
+                singleLine = false,
+                minLines = 10,
+                maxLines = 14,
+                monospace = true,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimaryButton("复制到剪贴板", p) {
+                    clipboard.setText(AnnotatedString(text))
+                    app.notify("已复制")
+                }
+            }
+        }
+    }
+
+    if (importOpen) {
+        Modal("导入数据", p, { importOpen = false }) {
+            Text(
+                "粘贴之前从叙界导出的 JSON。导入会合并存档与自定义世界包，可选择是否覆盖当前 API 配置。",
+                style = MaterialTheme.typography.bodySmall,
+                color = p.muted,
+            )
+            Spacer(Modifier.height(8.dp))
+            DarkField(
+                value = importText,
+                onValueChange = { importText = it },
+                label = "粘贴导出数据",
+                palette = p,
+                singleLine = false,
+                minLines = 8,
+                maxLines = 12,
+                monospace = true,
+            )
+            Spacer(Modifier.height(6.dp))
+            SettingSwitch("同时恢复 API 配置", includeSettings, { includeSettings = it }, p)
+            importMessage?.let {
+                Spacer(Modifier.height(6.dp))
+                Text(it, style = MaterialTheme.typography.bodySmall, color = p.gold)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimaryButton("开始导入", p, enabled = importText.isNotBlank()) {
+                    app.scope.launch {
+                        runCatching { app.importBundle(importText, includeSettings) }
+                            .onSuccess { res ->
+                                importMessage = buildString {
+                                    append("导入 ${res.packs} 个世界包、${res.saves} 个存档")
+                                    if (res.settings) append("，已恢复 API 配置")
+                                    if (res.errors.isNotEmpty()) append("；${res.errors.take(3).joinToString("；")}")
+                                }
+                                if (res.errors.isEmpty()) app.notify("导入完成")
+                            }
+                            .onFailure { importMessage = "导入失败：${it.message ?: "未知错误"}" }
+                    }
+                }
+                GhostButton("从剪贴板粘贴", p) {
+                    val clip = clipboard.getText()
+                    if (clip != null) importText = clip.text
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CloudTab(p: Palette) {
+    val app = LocalApp.current
+    var cloud by remember { mutableStateOf(app.settings.cloud) }
+    var busy by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+
+    fun persist(): CloudSettings {
+        app.saveSettings(app.settings.copy(cloud = cloud))
+        return cloud
+    }
+
+    NeonPanel(p, title = "同步方式", subtitle = "可选", accent = p.accentBright) {
+        Text(
+            "不开启也可以正常游戏。开启后，把存档备份到你自己的 WebDAV 或 S3 兼容存储；平台不经过任何中转服务器。",
+            style = MaterialTheme.typography.bodySmall,
+            color = p.muted,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("none" to "关闭", "webdav" to "WebDAV", "s3" to "S3").forEach { (mode, label) ->
+                Pill(label, p.accent, p, filled = cloud.mode == mode, onClick = {
+                    cloud = cloud.copy(mode = mode)
+                    result = null
+                })
+            }
+        }
+        SettingSwitch(
+            "自动备份",
+            cloud.autoBackup,
+            { cloud = cloud.copy(autoBackup = it) },
+            p,
+            "每 3 回合在后台备份一次（下次保存后生效）",
+        )
+        if (cloud.lastSyncAt > 0) {
+            Spacer(Modifier.height(6.dp))
+            HintText("上次同步：${formatDate(cloud.lastSyncAt)} · ${cloud.lastSyncMessage}", p)
+        }
+    }
+
+    if (cloud.mode == "webdav") {
+        val w = cloud.webdav
+        NeonPanel(p, title = "WebDAV", accent = p.blue) {
+            DarkField(w.url, { cloud = cloud.copy(webdav = cloud.webdav.copy(url = it)) }, "服务地址", p, placeholder = "https://dav.example.com/dav")
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DarkField(w.username, { cloud = cloud.copy(webdav = cloud.webdav.copy(username = it)) }, "用户名", p, Modifier.weight(1f))
+                DarkField(w.password, { cloud = cloud.copy(webdav = cloud.webdav.copy(password = it)) }, "密码", p, Modifier.weight(1f), password = true)
+            }
+            Spacer(Modifier.height(8.dp))
+            DarkField(w.remoteDir, { cloud = cloud.copy(webdav = cloud.webdav.copy(remoteDir = it)) }, "远程目录", p, placeholder = "Xujie")
+        }
+    }
+
+    if (cloud.mode == "s3") {
+        val s = cloud.s3
+        NeonPanel(p, title = "S3 兼容存储", accent = p.gold) {
+            DarkField(s.endpoint, { cloud = cloud.copy(s3 = cloud.s3.copy(endpoint = it)) }, "Endpoint", p, placeholder = "https://s3.bitiful.net")
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DarkField(s.bucket, { cloud = cloud.copy(s3 = cloud.s3.copy(bucket = it)) }, "Bucket", p, Modifier.weight(1f))
+                DarkField(s.region, { cloud = cloud.copy(s3 = cloud.s3.copy(region = it)) }, "Region", p, Modifier.weight(1f), placeholder = "auto")
+            }
+            Spacer(Modifier.height(8.dp))
+            DarkField(s.accessKey, { cloud = cloud.copy(s3 = cloud.s3.copy(accessKey = it)) }, "Access Key", p)
+            Spacer(Modifier.height(8.dp))
+            DarkField(s.secretKey, { cloud = cloud.copy(s3 = cloud.s3.copy(secretKey = it)) }, "Secret Key", p, password = true)
+            Spacer(Modifier.height(8.dp))
+            DarkField(s.prefix, { cloud = cloud.copy(s3 = cloud.s3.copy(prefix = it)) }, "对象前缀", p, placeholder = "xujie")
+            Spacer(Modifier.height(4.dp))
+            SettingSwitch("Path-style URL", s.pathStyle, { cloud = cloud.copy(s3 = cloud.s3.copy(pathStyle = it)) }, p, "多数自建/兼容服务建议开启")
+        }
+    }
+
+    NeonPanel(p, title = "操作", accent = p.accent) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton("保存配置", p) {
+                persist()
+                app.notify("同步配置已保存")
+            }
+            PrimaryButton(if (busy) "请稍候…" else "测试连接", p, enabled = !busy && cloud.mode != "none") {
+                busy = true
+                result = null
+                app.scope.launch {
+                    persist()
+                    val outcome = app.testCloud()
+                    result = (if (outcome.ok) "✓ " else "✗ ") + outcome.message
+                    busy = false
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GhostButton("立即备份", p, enabled = !busy && cloud.mode != "none") {
+                busy = true
+                result = null
+                app.scope.launch {
+                    persist()
+                    val outcome = app.backupNow()
+                    result = (if (outcome.ok) "✓ " else "✗ ") + outcome.message
+                    busy = false
+                }
+            }
+            GhostButton("从云端恢复", p, enabled = !busy && cloud.mode != "none") {
+                busy = true
+                result = null
+                app.scope.launch {
+                    persist()
+                    val outcome = app.restoreNow()
+                    result = (if (outcome.ok) "✓ " else "✗ ") + outcome.message
+                    busy = false
+                }
+            }
+        }
+        result?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (it.startsWith("✓")) p.green else p.gold,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        HintText(
+            "WebDAV 使用 Basic Auth，会自动创建远程目录与 saves/、packs/ 子目录；S3 使用 SigV4（兼容缤纷云、MinIO、Cloudflare R2 等）。备份包含存档、自定义世界包，以及外观 / 上下文 / 服务商公开参数等用户设置；API Key、自定义鉴权头与云同步密码不会上传。从云端恢复时密钥保留本机值。",
+            p,
+        )
+    }
+}
+
+@Composable
+private fun LogsTab(p: Palette) {
+    val app = LocalApp.current
+    val clipboard = LocalClipboardManager.current
+    var level by remember { mutableStateOf("INFO") }
+    var query by remember { mutableStateOf("") }
+    var confirmClear by remember { mutableStateOf(false) }
+    val shown = AppLog.snapshot(level, query).takeLast(200).asReversed()
+
+    NeonPanel(p, title = "运行日志", subtitle = "${AppLog.entries.size} 条", accent = p.accentBright) {
+        Text(
+            "记录启动环境、导航、存档操作、AI 请求耗时与错误。日志不包含 API Key；反馈问题时请附上诊断报告。",
+            style = MaterialTheme.typography.bodySmall,
+            color = p.muted,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            listOf("DEBUG", "INFO", "WARN", "ERROR").forEach { lv ->
+                Pill(lv, if (lv == "ERROR") p.danger else p.accent, p, filled = level == lv) { level = lv }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        DarkField(
+            value = query,
+            onValueChange = { query = it },
+            label = "搜索标签或内容",
+            palette = p,
+            placeholder = "例如：WebDAV、备份、回合",
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton("复制诊断信息", p) {
+                clipboard.setText(AnnotatedString(AppLog.diagnostics(app.settings, app.platformLabel(), app.env.dataDir)))
+                app.notify("诊断信息已复制")
+            }
+            GhostButton("清空日志", p) { confirmClear = true }
+        }
+        if (confirmClear) {
+            Spacer(Modifier.height(8.dp))
+            com.novelgame.ai.ui.components.ConfirmRow(
+                palette = p,
+                message = "清空本机运行日志？此操作不可恢复。",
+                confirmText = "确认清空",
+                onConfirm = {
+                    AppLog.clear()
+                    AppLog.warn("log", "用户清空了历史日志")
+                    confirmClear = false
+                },
+                onCancel = { confirmClear = false },
+            )
+        }
+    }
+
+    NeonPanel(p, title = "日志明细", subtitle = "最近 ${shown.size} 条", accent = p.blue) {
+        if (shown.isEmpty()) {
+            HintText("当前筛选条件下没有日志。", p)
+        }
+        shown.forEach { entry ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        com.novelgame.ai.core.util.formatDate(entry.ts),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.muted,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        entry.level,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = when (entry.level) {
+                            "ERROR" -> p.danger
+                            "WARN" -> p.gold
+                            else -> p.green
+                        },
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("[${entry.tag}]", style = MaterialTheme.typography.labelSmall, color = p.accentBright)
+                }
+                Text(
+                    entry.message.take(900),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalAppFont.current, fontSize = 11.sp),
+                    color = p.text,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AboutTab(p: Palette, openLogs: () -> Unit = {}) {
+    val app = LocalApp.current
+    val clipboard = LocalClipboardManager.current
+    NeonPanel(
+        p,
+        title = "叙界 · Xujie",
+        subtitle = "v${com.novelgame.ai.core.BuildInfo.VERSION} (${com.novelgame.ai.core.BuildInfo.BUILD})",
+        accent = p.accentBright,
+    ) {
+        Text(
+            "一个由你自备 AI 驱动的三端文字游戏平台。网页端、Windows 桌面端、安卓端同一套 Kotlin 代码；桌面与手机端使用 Skia 原生渲染，不使用 Electron / WebView。",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Spacer(Modifier.height(8.dp))
+        HintText("当前平台：${app.platformLabel()} · 数据目录：${app.env.dataDir}", p)
+        Spacer(Modifier.height(4.dp))
+        HintText("构建信息：${app.env.systemInfo.ifBlank { "未提供" }}", p)
+    }
+    NeonPanel(p, title = "设计原则", accent = p.green) {
+        Text(
+            "· 数据主权：对话与密钥只在本机，或你自己的 WebDAV / S3。\n" +
+                "· 省 Token：本地渲染界面、增量数值、历史压缩、设定检索、固定提示词缓存。\n" +
+                "· 可扩展：世界包是普通 JSON，任何题材都能接入；无需改客户端。\n" +
+                "· 不内置模型：没有隐藏服务端，也没有统一账号。\n" +
+                "· 世界会死人：等级压制、资源枯竭与失败都真实结算。",
+            style = MaterialTheme.typography.bodySmall,
+            color = p.muted,
+        )
+    }
+    NeonPanel(p, title = "技术栈", accent = p.accent) {
+        Text(
+            "Kotlin Multiplatform · Compose Multiplatform 1.8 · kotlinx.serialization · Coroutines\n" +
+                "存储：本地文件（桌面/安卓）/ IndexedDB（网页）\n" +
+                "同步：WebDAV、S3 SigV4（纯 Kotlin SHA-256/HMAC）\n" +
+                "AI：OpenAI 兼容 / Anthropic / Gemini，支持流式 SSE\n" +
+                "字体内置：Noto Sans SC / Noto Serif SC 子集（SIL OFL 1.1）\n" +
+                "日志：本地 JSON Lines，自动脱敏",
+            style = MaterialTheme.typography.bodySmall,
+            color = p.muted,
+        )
+    }
+    NeonPanel(p, title = "反馈与诊断", accent = p.gold) {
+        Text(
+            "遇到报错、同步失败或显示异常时，先到「运行日志」查看最近的 ERROR / WARN；反馈时请附上版本号、平台、复现步骤与诊断信息。",
+            style = MaterialTheme.typography.bodySmall,
+            color = p.text,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton("复制诊断信息", p) {
+                clipboard.setText(AnnotatedString(AppLog.diagnostics(app.settings, app.platformLabel(), app.env.dataDir)))
+                app.notify("诊断信息已复制，可直接粘贴到反馈中")
+            }
+            GhostButton("查看运行日志", p, onClick = openLogs)
+        }
+        Spacer(Modifier.height(5.dp))
+        HintText("诊断信息自动脱敏，不包含 API Key、Authorization 头或云同步密码。", p)
+    }
+}
+
+private fun formatTwo(v: Float): String {
+    val scaled = (v * 100).toInt()
+    val frac = (kotlin.math.abs(scaled) % 100).toString().padStart(2, '0')
+    return "${scaled / 100}.$frac"
+}
