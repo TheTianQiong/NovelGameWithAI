@@ -22,5 +22,6 @@ Thumbs.db
 
 # 本地数据与密钥（如放在项目内请勿提交）
 /data/
+/release/
 *.ngai
 *.bak

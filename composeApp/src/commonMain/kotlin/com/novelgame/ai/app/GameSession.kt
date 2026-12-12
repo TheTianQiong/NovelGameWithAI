@@ -31,6 +31,9 @@ class GameSession(
     var error by mutableStateOf<String?>(null)
     var streamPreview by mutableStateOf("")
         private set
+    /** 流式输出中从半成品 JSON 提前读到的场景类型，用于和完成态保持同一配色。 */
+    var streamPanel by mutableStateOf<String?>(null)
+        private set
     var draft by mutableStateOf("")
     var lastLogs by mutableStateOf<List<String>>(emptyList())
         private set
@@ -38,7 +41,8 @@ class GameSession(
         private set
 
     private var started = false
-    private var lastAction = ""
+    var lastAction by mutableStateOf("")
+        private set
 
     val state get() = save.state
     val ending get() = save.ending
@@ -55,6 +59,7 @@ class GameSession(
         lastAction = action
         error = null
         streamPreview = ""
+        streamPanel = null
         busy = true
 
         app.scope.launch {
@@ -90,6 +95,8 @@ class GameSession(
                     rawBuilder.append(chunk)
                     val partial = extractPartialNarrative(rawBuilder.toString())
                     if (partial.isNotEmpty()) streamPreview = partial
+                    val panel = partialPanel(rawBuilder)
+                    if (panel != null) streamPanel = panel
                 }
 
                 val resp = ResponseParser.parse(result.text, pack)
@@ -140,6 +147,7 @@ class GameSession(
                 app.refreshSaves()
                 busy = false
                 streamPreview = ""
+                streamPanel = null
                 AppLog.info(
                     "game",
                     "回合完成：${nowMillis() - startedAt}ms · 输入=$promptTokens 输出=$completionTokens " +
@@ -157,6 +165,7 @@ class GameSession(
                 draft = action
                 busy = false
                 streamPreview = ""
+                streamPanel = null
             }
         }
     }
@@ -233,3 +242,9 @@ class GameSession(
         app.launchAutoBackup()
     }
 }
+
+private val PARTIAL_PANEL = Regex("\"p\"\\s*:\\s*\"([a-zA-Z]+)\"")
+
+private fun partialPanel(raw: CharSequence): String? =
+    PARTIAL_PANEL.find(raw)?.groupValues?.getOrNull(1)
+

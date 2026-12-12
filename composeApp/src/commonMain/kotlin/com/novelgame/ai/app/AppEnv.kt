@@ -12,4 +12,6 @@ class AppEnv(
     val platformName: String,
     val dataDir: String,
     val systemInfo: String = "",
+    /** 用系统浏览器 / 外部应用打开教程与帮助链接。 */
+    val openUrl: (String) -> Unit = {},
 )

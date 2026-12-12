@@ -36,6 +36,7 @@ kotlin {
         val commonMain by getting {
             dependencies {
                 implementation(compose.runtime)
+                implementation(compose.animation)
                 implementation(compose.foundation)
                 implementation(compose.material3)
                 implementation(compose.materialIconsExtended)
@@ -101,8 +102,8 @@ android {
         applicationId = "com.novelgame.ai"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 2026121201
+        versionName = "0.4.1(2026121201)"
     }
 
     sourceSets["main"].manifest.srcFile("src/androidMain/AndroidManifest.xml")
@@ -136,7 +137,7 @@ compose.desktop {
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi,
             )
             packageName = "XujieNovelGame"
-            packageVersion = "0.2.0"
+            packageVersion = "0.4.1"
             description = "叙界 · AI 文字游戏平台"
             vendor = "NovelGameWithAI"
             windows {

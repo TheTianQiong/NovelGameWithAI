@@ -60,7 +60,7 @@ class AppController(val env: AppEnv) {
 
     suspend fun load() {
         AppLog.init(env.store, scope)
-        AppLog.info("system", "启动 v${BuildInfo.VERSION} (${BuildInfo.BUILD}) · ${env.platformName}")
+        AppLog.info("system", "启动 v${BuildInfo.DISPLAY} · ${env.platformName}")
         AppLog.info("system", env.systemInfo.ifBlank { "平台信息不可用" })
         AppLog.info("system", "数据目录：${env.dataDir}")
         try {
@@ -107,6 +107,15 @@ class AppController(val env: AppEnv) {
             Screen.Library -> Screen.Library
         }
         AppLog.info("ui", "返回：${from.label()} → ${screen.label()}")
+    }
+
+    fun openExternalUrl(url: String) {
+        val safe = url.trim()
+        if (!safe.startsWith("https://") && !safe.startsWith("http://")) return
+        AppLog.info("ui", "打开外部链接：$safe")
+        runCatching { env.openUrl(safe) }.onFailure {
+            AppLog.warn("ui", "无法打开链接：${safe} · ${it.message ?: "未知错误"}")
+        }
     }
 
     fun notify(message: String) {

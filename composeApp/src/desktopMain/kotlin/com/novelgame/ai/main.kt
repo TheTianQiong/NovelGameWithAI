@@ -23,7 +23,7 @@ fun main() {
     application {
         Window(
             onCloseRequest = ::exitApplication,
-            title = "叙界 · AI 文字游戏 v${BuildInfo.VERSION}",
+            title = "叙界 · AI 文字游戏 v${BuildInfo.DISPLAY}",
             state = rememberWindowState(width = 1180.dp, height = 800.dp),
         ) {
             App(
@@ -33,6 +33,9 @@ fun main() {
                     platformName = "Windows",
                     dataDir = baseDir.absolutePath,
                     systemInfo = systemInfo,
+                    openUrl = { url ->
+                        runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) }
+                    },
                 )
             )
         }

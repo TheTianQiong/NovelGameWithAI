@@ -1,5 +1,12 @@
 package com.novelgame.ai.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +31,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Info
@@ -119,61 +128,76 @@ fun SettingsScreen() {
                     maxLines = 1,
                 )
             }
-            Pill("v${com.novelgame.ai.core.BuildInfo.VERSION}", p.green, p)
+            Pill("v${com.novelgame.ai.core.BuildInfo.DISPLAY}", p.green, p)
         }
 
-        if (active == null) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                Column(
-                    Modifier
-                        .widthIn(max = 900.dp)
-                        .fillMaxWidth()
-                        .align(Alignment.CenterHorizontally)
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    SettingsTab.entries.forEach { entry ->
-                        SettingsEntry(entry, p) { active = entry }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    HintText(
-                        "所有设置只保存在本机；云同步只上传不含密钥的用户偏好。",
-                        p,
-                    )
-                    Spacer(Modifier.height(16.dp))
+        AnimatedContent(
+            targetState = active,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = {
+                if (!app.settings.settingsAnimations) {
+                    fadeIn(tween(1)) togetherWith fadeOut(tween(1))
+                } else {
+                    val forward = targetState != null
+                    val enter = slideInHorizontally(tween(220)) { if (forward) it / 6 else -it / 6 } +
+                        fadeIn(tween(160))
+                    val exit = slideOutHorizontally(tween(180)) { if (forward) -it / 10 else it / 10 } +
+                        fadeOut(tween(120))
+                    enter togetherWith exit
                 }
-            }
-        } else {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-            ) {
+            },
+            label = "settings-page",
+        ) { tab ->
+            if (tab == null) {
                 Column(
                     Modifier
-                        .widthIn(max = 900.dp)
-                        .fillMaxWidth()
-                        .align(Alignment.CenterHorizontally)
-                        .padding(horizontal = 12.dp, vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
                 ) {
-                    when (active) {
-                        SettingsTab.Ai -> AiTab(p)
-                        SettingsTab.Appearance -> AppearanceTab(p)
-                        SettingsTab.Context -> ContextTab(p)
-                        SettingsTab.Data -> DataTab(p)
-                        SettingsTab.Cloud -> CloudTab(p)
-                        SettingsTab.Logs -> LogsTab(p)
-                        SettingsTab.About -> AboutTab(p) { active = SettingsTab.Logs }
-                        null -> Unit
+                    Column(
+                        Modifier
+                            .widthIn(max = 900.dp)
+                            .fillMaxWidth()
+                            .align(Alignment.CenterHorizontally)
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SettingsTab.entries.forEach { entry ->
+                            SettingsEntry(entry, p) { active = entry }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        HintText(
+                            "所有设置只保存在本机；云同步只上传不含密钥的用户偏好。",
+                            p,
+                        )
+                        Spacer(Modifier.height(16.dp))
                     }
-                    Spacer(Modifier.height(18.dp))
+                }
+            } else {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Column(
+                        Modifier
+                            .widthIn(max = 900.dp)
+                            .fillMaxWidth()
+                            .align(Alignment.CenterHorizontally)
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        when (tab) {
+                            SettingsTab.Ai -> AiTab(p)
+                            SettingsTab.Appearance -> AppearanceTab(p)
+                            SettingsTab.Context -> ContextTab(p)
+                            SettingsTab.Data -> DataTab(p)
+                            SettingsTab.Cloud -> CloudTab(p)
+                            SettingsTab.Logs -> LogsTab(p)
+                            SettingsTab.About -> AboutTab(p) { active = SettingsTab.Logs }
+                        }
+                        Spacer(Modifier.height(18.dp))
+                    }
                 }
             }
         }
@@ -293,6 +317,8 @@ private fun AiTab(p: Palette) {
         }
     }
 
+    AiTutorialPanel(p)
+
     val d = draft
     if (d == null) {
         NeonPanel(p, title = "未选择服务商", accent = p.danger) {
@@ -338,6 +364,17 @@ private fun AiTab(p: Palette) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             GhostButton(if (showKey) "隐藏密钥" else "显示密钥", p) { showKey = !showKey }
             HintText("密钥会明文保存在本机数据目录；请勿分享导出文件。", p)
+        }
+        val consoleUrl = providerConsoleUrl(d.id, d.baseUrl)
+        if (consoleUrl != null) {
+            Spacer(Modifier.height(4.dp))
+            GhostButton(
+                if (providerConsoleUrl(d.id, "") != null) "获取 API Key" else "打开服务商控制台",
+                p,
+                icon = Icons.AutoMirrored.Outlined.OpenInNew,
+            ) {
+                app.openExternalUrl(consoleUrl)
+            }
         }
         Spacer(Modifier.height(8.dp))
         DarkField(
@@ -426,6 +463,64 @@ private fun AiTab(p: Palette) {
                 "· 提示词前缀固定，多数服务商会自动命中上下文缓存，进一步降低费用。",
             style = MaterialTheme.typography.bodySmall,
             color = p.muted,
+        )
+    }
+}
+
+private data class ProviderLink(val id: String, val label: String, val url: String)
+
+private val PROVIDER_LINKS = listOf(
+    ProviderLink("deepseek", "DeepSeek", "https://platform.deepseek.com/api_keys"),
+    ProviderLink("moonshot", "Kimi", "https://platform.moonshot.cn/console/api-keys"),
+    ProviderLink("zhipu", "智谱", "https://bigmodel.cn/usercenter/apikeys"),
+    ProviderLink("siliconflow", "硅基流动", "https://cloud.siliconflow.cn/account/ak"),
+    ProviderLink("openrouter", "OpenRouter", "https://openrouter.ai/keys"),
+    ProviderLink("openai", "OpenAI", "https://platform.openai.com/api-keys"),
+    ProviderLink("anthropic", "Claude", "https://console.anthropic.com/settings/keys"),
+    ProviderLink("gemini", "Gemini", "https://aistudio.google.com/app/apikey"),
+)
+
+private fun providerConsoleUrl(id: String, baseUrl: String): String? {
+    PROVIDER_LINKS.firstOrNull { it.id == id }?.let { return it.url }
+    val trimmed = baseUrl.trim()
+    return trimmed.takeIf {
+        (it.startsWith("https://") && it.length > 9) || (it.startsWith("http://") && it.length > 8)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AiTutorialPanel(p: Palette) {
+    val app = LocalApp.current
+    NeonPanel(p, title = "第一次配置 AI？", subtitle = "三步完成", accent = p.gold) {
+        Text(
+            "1. 在上方选择服务商，点「获取 API Key」跳到控制台。\n" +
+                "2. 登录后创建 Key，复制到「API Key」输入框并保存。\n" +
+                "3. 点「测试连接」确认模型名与地址可用，再回首页开局。",
+            style = MaterialTheme.typography.bodySmall,
+            color = p.text,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, tint = p.gold, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(5.dp))
+            Text("常用平台快速跳转", style = MaterialTheme.typography.labelSmall, color = p.muted)
+        }
+        Spacer(Modifier.height(6.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            PROVIDER_LINKS.forEach { link ->
+                Pill(link.label, p.accent, p, icon = Icons.AutoMirrored.Outlined.OpenInNew) {
+                    app.openExternalUrl(link.url)
+                }
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        HintText(
+            "国内网络建议优先 DeepSeek / Kimi / 智谱 / 硅基流动；OpenAI / Claude / Gemini 可能需要镜像或代理。网页端还受 CORS 限制。",
+            p,
         )
     }
 }
@@ -519,6 +614,17 @@ private fun AppearanceTab(p: Palette) {
             Pill("风险", p.danger, p)
             PrimaryButton("示例按钮", p) {}
         }
+    }
+
+    NeonPanel(p, title = "动效", accent = p.accentBright) {
+        SettingSwitch(
+            "设置页进入 / 退出动画",
+            settings.settingsAnimations,
+            { app.saveSettings(app.settings.copy(settingsAnimations = it)) },
+            p,
+            "关闭后设置分类与详情之间直接切换，适合低性能设备或偏好无动画",
+        )
+        HintText("剧情横向翻页已使用稳定 key 与预加载，减少滑动掉帧。", p)
     }
 }
 
@@ -963,7 +1069,7 @@ private fun AboutTab(p: Palette, openLogs: () -> Unit = {}) {
     NeonPanel(
         p,
         title = "叙界 · Xujie",
-        subtitle = "v${com.novelgame.ai.core.BuildInfo.VERSION} (${com.novelgame.ai.core.BuildInfo.BUILD})",
+        subtitle = "v${com.novelgame.ai.core.BuildInfo.DISPLAY}",
         accent = p.accentBright,
     ) {
         Text(

@@ -51,6 +51,9 @@ Wasm build needs Binaryen; root build.gradle.kts points its download at `ghfast.
   persists to `logs/app.log`.
 - **Density and font scale share LocalDensity.** `RealmTheme` scales dp with `uiScale`
   and sp with `fontSize`; don't reintroduce fixed typography scaling.
+- **Version comes from BuildInfo.kt.** Format `major.minor.patch(YYYYMMDDNN)`, e.g.
+  `0.4.1(2026121201)`. Keep Android versionName/versionCode, desktop packageVersion,
+  logs, About and `release/Xujie-<version>-<build>-*` artifact names in sync.
 
 ## Layout
 

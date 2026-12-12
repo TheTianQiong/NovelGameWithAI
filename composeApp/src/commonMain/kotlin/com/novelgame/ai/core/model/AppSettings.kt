@@ -69,6 +69,10 @@ data class AppSettings(
     val uiScale: Float = 0.9f,
     /** vertical | horizontal —— 已读剧情的浏览方式 */
     val historyLayout: String = "vertical",
+    /** 设置页进入 / 退出详情时的过渡动画 */
+    val settingsAnimations: Boolean = true,
+    /** 主页世界包列表是否收起 */
+    val worldPacksCollapsed: Boolean = false,
     val cloud: CloudSettings = CloudSettings(),
     val acceptedLocalOnly: Boolean = false,
     val showProtocolDebug: Boolean = false,

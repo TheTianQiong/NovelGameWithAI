@@ -1,5 +1,7 @@
 package com.novelgame.ai
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -25,6 +27,11 @@ class MainActivity : ComponentActivity() {
                     platformName = "Android",
                     dataDir = filesDir.absolutePath,
                     systemInfo = systemInfo,
+                    openUrl = { url ->
+                        runCatching {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        }
+                    },
                 )
             )
         }

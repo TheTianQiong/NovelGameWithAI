@@ -95,11 +95,17 @@ saves/<saveId>.json
 - `RealmTheme`：由世界包配色生成 Material3 主题；纯 Skia 绘制背景网格与光晕。
 - `ThemePresets`：`world / neon / jade / paper / minimal` 五种样式，各自提供深色与浅色变体；与 `system / light / dark` 模式组合解析。
 - 字体与密度：`LocalDensity` 同时承载字号（13–22sp）与界面密度（75%–110%），因此显式 sp、按钮、间距、卡片一起缩放；`LocalAppFont` 在无衬线、衬线、系统字体间切换。
-- 屏幕：书库、创角、游戏、设置、世界包管理、JSON 编辑器、存档。设置首页为竖向分类列表，点击进入详情。
+- 屏幕：书库、创角、游戏、设置、世界包管理、JSON 编辑器、存档。设置首页为竖向分类列表，点击进入详情；`AnimatedContent` 负责进入/退出转场，可由设置关闭。
 - 组件：状态卡、选项面板、关系面板、背包、地图、统计、模态框、输入栏、Token 明细；主要操作使用 Material 图标。
-- 游戏阅读器：`vertical` 为连续滚动，`horizontal` 使用 `HorizontalPager` 一次显示一个回合，支持滑动、上一轮/下一轮与回到最新。
+- 游戏阅读器：`vertical` 为连续滚动，`horizontal` 使用 `HorizontalPager` 一次显示一个回合，支持滑动、上一轮/下一轮与回到最新。每页使用稳定 key，并预加载相邻页。
+- 选择留痕：当前回合展示上一组候选；已选项高亮打勾，未选项变灰；自定义行动单独标记。流式阶段也显示同一组选择，避免等待时缺少反馈。
+- 书库：世界包可折叠；窄屏存档使用整页横向轮播，桌面使用等宽横向列表。
 
 桌面宽屏使用右侧状态栏；窄屏通过菜单打开状态面板。三端共用同一套 Compose UI。
+
+### 版本与产物
+
+`core/BuildInfo.kt` 是版本唯一来源，格式 `主.次.修订(YYYYMMDDNN)`，例如 `0.4.1(2026121201)`。Android `versionName`、桌面 `packageVersion`、日志与「关于」页均从这里取值；`scripts/build_all.ps1` 读取它并以 `Xujie-<版本>-<构建>-<平台>` 命名发布产物。
 
 ### 平台层
 

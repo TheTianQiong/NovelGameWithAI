@@ -16,7 +16,26 @@
 
 桌面与安卓的 HTTP 使用 OkHttp 4.12；不要改回 `HttpURLConnection`——它不支持 WebDAV 的 MKCOL，会直接抛出 “Expected one of [OPTIONS, GET, …] but was MKCOL”。
 
-## 2. 常用命令
+## 2. 版本号与产物命名
+
+版本格式：`主.次.修订(YYYYMMDDNN)`，例如 `0.4.1(2026121201)`。
+唯一来源是 `composeApp/src/commonMain/kotlin/com/novelgame/ai/core/BuildInfo.kt`：
+
+- `VERSION = "0.4.1"`
+- `BUILD = "2026121201"`（构建日期 + 当日序号）
+- `VERSION_CODE = 2026121201`（Android versionCode）
+- `DISPLAY = "0.4.1(2026121201)"`
+
+Android `versionName`、桌面 `packageVersion`、窗口标题、日志与关于页都应与它一致。
+`scripts/build_all.ps1` 会自动读取这些值，并输出：
+
+```
+release/Xujie-0.4.1-2026121201-android-debug.apk
+release/Xujie-0.4.1-2026121201-web.zip
+release/Xujie-0.4.1-2026121201-windows-x64.zip
+```
+
+## 3. 常用命令
 
 在项目根目录：
 
@@ -46,7 +65,7 @@
 ./gradlew :composeApp:createDistributable
 ```
 
-## 3. 产物位置
+## 4. 产物位置
 
 | 产物 | 路径 |
 |---|---|
@@ -56,7 +75,7 @@
 | 桌面运行目录 | `composeApp/build/compose/binaries/main/app/` |
 | 桌面安装包 | `composeApp/build/compose/binaries/main/` |
 
-## 4. 网页端部署
+## 5. 网页端部署
 
 1. 执行 `wasmJsBrowserDistribution`。
 2. 将 `composeApp/build/dist/wasmJs/productionExecutable/` 全部文件上传到静态托管。
@@ -85,7 +104,7 @@ location /deepseek/ {
 
 然后把 Base URL 填成 `https://你的域名/deepseek/v1`。
 
-## 5. 安卓签名
+## 6. 安卓签名
 
 默认 `assembleRelease` 生成未签名 APK。正式发布时在 `composeApp/build.gradle.kts` 中添加：
 
@@ -109,7 +128,7 @@ android {
 
 不要把 keystore 与密码提交到仓库。
 
-## 6. Windows 打包
+## 7. Windows 打包
 
 Compose Desktop 使用 JDK 的 `jpackage`：
 
@@ -121,7 +140,7 @@ Compose Desktop 使用 JDK 的 `jpackage`：
 - 只需要免安装版时使用 `createDistributable`，把 `app/` 目录整体分发；
 - 应用数据目录：`%APPDATA%\NovelGameAI\data\`。
 
-## 7. 数据目录
+## 8. 数据目录
 
 | 平台 | 位置 |
 |---|---|
@@ -131,7 +150,7 @@ Compose Desktop 使用 JDK 的 `jpackage`：
 
 卸载应用会删除本地存档；重要存档请先导出或同步到云端。
 
-## 8. 常见问题
+## 9. 常见问题
 
 ### `Unsupported class file major version` / JDK 版本错误
 
@@ -195,20 +214,20 @@ sdk.dir=C\:\\Users\\<用户名>\\AppData\\Local\\Android\\Sdk
 
 - WebDAV：客户端使用 OkHttp，会逐级创建缺失目录；若仍失败，确认账号可写、服务器支持 MKCOL，并检查报错中的具体目录与 HTTP 状态（409 通常是父目录或权限问题）；
 - S3：确认 endpoint / region / bucket / AK / SK 正确；多数兼容服务需要 path-style；签名时间依赖本机时钟，请校准系统时间；
-- 云端只保存存档与自定义世界包，不保存 API Key。
+- 云端保存存档、自定义世界包与不含密钥的用户设置，不保存 API Key、鉴权头或云同步密码。
 
 ### 构建时出现 Hierarchy Template 警告
 
 `jvmMain` 是桌面与安卓共享的自定义源集，Kotlin 默认层级模板会提示显式 `dependsOn`。当前构建不受影响；后续可改为复制平台代码或关闭默认模板。
 
-## 9. 版本发布检查清单
+## 10. 版本发布检查清单
 
 - [ ] `./gradlew :composeApp:desktopTest` 通过
 - [ ] 桌面端手动跑一局（含创角、选项、自由输入、读档）
 - [ ] 安卓真机跑一局（键盘、滚动、存档、状态栏安全区、系统/边缘返回）
 - [ ] 网页端在 Chrome / Edge 跑一局（CORS、IndexedDB）
 - [ ] 更新 `BuildInfo.VERSION` / `BUILD`、`versionName` / `versionCode`、桌面 `packageVersion` 与 README
-- [ ] `git tag vX.Y.Z` 并推送标签
+- [ ] `git tag vX.Y.Z-YYYYMMDDNN` 并推送标签（如 `v0.4.1-2026121201`）
 - [ ] 确认未把 `local.properties`、API Key、导出文件提交到仓库
 
 ### Binaryen 下载失败（Wasm 构建）

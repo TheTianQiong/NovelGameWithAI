@@ -15,6 +15,9 @@ private external fun browserAgent(): String
 @JsFun("() => (navigator.language || '') + ' / ' + (navigator.platform || '')")
 private external fun browserLocale(): String
 
+@JsFun("(url) => { window.open(url, '_blank', 'noopener,noreferrer'); }")
+private external fun openWindow(url: String)
+
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     installCrashHandler()
@@ -27,6 +30,7 @@ fun main() {
                 platformName = "Web",
                 dataDir = "IndexedDB",
                 systemInfo = systemInfo,
+                openUrl = { url -> runCatching { openWindow(url) } },
             )
         )
     }

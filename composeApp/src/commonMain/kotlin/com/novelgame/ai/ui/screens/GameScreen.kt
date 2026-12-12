@@ -1,5 +1,7 @@
 package com.novelgame.ai.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,7 +35,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Inventory2
@@ -346,7 +351,25 @@ private fun CompactUsageStrip(
     }
 }
 
-private data class ReaderPage(val kind: String, val turn: GameTurn? = null)
+private data class ReaderPage(val key: String, val kind: String, val turn: GameTurn? = null)
+
+private fun panelAccent(kind: String?, p: Palette): Color = when (kind) {
+    "combat" -> p.danger
+    "hack" -> p.purple
+    "market" -> p.gold
+    "relation" -> p.pink
+    "explore" -> p.green
+    else -> p.accent
+}
+
+private fun previousOptionsFor(session: GameSession, index: Int): List<GameOption> {
+    if (index <= 0) {
+        return session.pack.opening?.options
+            ?.map { GameOption(it.kind, it.text, it.prompt) }
+            .orEmpty()
+    }
+    return session.save.turns.getOrNull(index - 1)?.response?.options.orEmpty()
+}
 
 /**
  * 横向翻页阅读：一次只显示一个已发生回合，左右滑动或点箭头切换。
@@ -361,11 +384,11 @@ private fun HorizontalGameFeed(
     onShowUsage: (GameTurn) -> Unit,
 ) {
     val pages = buildList {
-        if (session.showOpening) add(ReaderPage("opening"))
-        session.save.turns.forEach { add(ReaderPage("turn", it)) }
-        if (session.busy) add(ReaderPage("busy"))
-        if (session.error != null) add(ReaderPage("error"))
-        if (session.ending != null) add(ReaderPage("ending"))
+        if (session.showOpening) add(ReaderPage("opening", "opening"))
+        session.save.turns.forEach { add(ReaderPage("turn-${it.id}", "turn", it)) }
+        if (session.busy) add(ReaderPage("busy", "busy"))
+        if (session.error != null) add(ReaderPage("error", "error"))
+        if (session.ending != null) add(ReaderPage("ending", "ending"))
     }
     if (pages.isEmpty()) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -382,7 +405,8 @@ private fun HorizontalGameFeed(
         if (pagerState.currentPage > last) {
             pagerState.scrollToPage(last)
         } else if (pages.size > lastCount && pagerState.currentPage >= lastCount - 1) {
-            pagerState.animateScrollToPage(last)
+            // 新回合直接落位，避免流式开始时跨越动画造成卡顿
+            pagerState.scrollToPage(last)
         }
         lastCount = pages.size
     }
@@ -401,15 +425,24 @@ private fun HorizontalGameFeed(
             )
             Spacer(Modifier.weight(1f))
             if (pagerState.currentPage < pages.lastIndex) {
-                ReaderNav("回到最新", true, p) {
+                ReaderNav("最新", true, p) {
                     scope.launch { pagerState.animateScrollToPage(pages.lastIndex) }
                 }
-                Spacer(Modifier.width(4.dp))
             }
-            ReaderNav("‹ 上一轮", pagerState.currentPage > 0, p) {
+            IconAction(
+                Icons.Outlined.ChevronLeft,
+                "上一轮",
+                p,
+                enabled = pagerState.currentPage > 0,
+            ) {
                 scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) }
             }
-            ReaderNav("下一轮 ›", pagerState.currentPage < pages.lastIndex, p) {
+            IconAction(
+                Icons.Outlined.ChevronRight,
+                "下一轮",
+                p,
+                enabled = pagerState.currentPage < pages.lastIndex,
+            ) {
                 scope.launch {
                     pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(pages.lastIndex))
                 }
@@ -420,6 +453,8 @@ private fun HorizontalGameFeed(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             pageSpacing = 10.dp,
             contentPadding = PaddingValues(horizontal = 12.dp),
+            beyondViewportPageCount = 1,
+            key = { index -> pages.getOrNull(index)?.key ?: index },
         ) { index ->
             val page = pages.getOrNull(index) ?: return@HorizontalPager
             Column(
@@ -438,6 +473,11 @@ private fun HorizontalGameFeed(
                             p = p,
                             isLast = turn.id == session.save.turns.lastOrNull()?.id &&
                                 !session.busy && session.ending == null,
+                            isLatest = turn.id == session.save.turns.lastOrNull()?.id,
+                            previousOptions = previousOptionsFor(
+                                session,
+                                session.save.turns.indexOfFirst { it.id == turn.id },
+                            ),
                             showDebug = session.app.settings.showProtocolDebug,
                             onShowUsage = onShowUsage,
                         )
@@ -501,6 +541,8 @@ private fun GameFeed(
                 turn = turn,
                 p = p,
                 isLast = index == session.save.turns.lastIndex && !session.busy && session.ending == null,
+                isLatest = index == session.save.turns.lastIndex,
+                previousOptions = previousOptionsFor(session, index),
                 showDebug = session.app.settings.showProtocolDebug,
                 onShowUsage = onShowUsage,
             )
@@ -549,18 +591,22 @@ private fun OpeningCard(session: GameSession, pack: WorldPack, p: Palette) {
         Text(op.narr, style = MaterialTheme.typography.bodyLarge)
         if (op.options.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            SectionLabel("你打算", p)
-            Spacer(Modifier.height(8.dp))
-            op.options.forEach { o ->
-                OptionRow(
-                    option = GameOption(o.kind, o.text, o.prompt),
-                    p = p,
-                    enabled = !session.busy,
-                    onClick = { session.submit(o.prompt?.takeIf { it.isNotBlank() } ?: o.text) },
-                )
-                Spacer(Modifier.height(6.dp))
+            if (session.busy) {
+                HintText("已提交，正在推演……", p)
+            } else {
+                SectionLabel("你打算", p)
+                Spacer(Modifier.height(8.dp))
+                op.options.forEach { o ->
+                    OptionRow(
+                        option = GameOption(o.kind, o.text, o.prompt),
+                        p = p,
+                        enabled = true,
+                        onClick = { session.submit(o.prompt?.takeIf { it.isNotBlank() } ?: o.text) },
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+                HintText("也可以直接在下方输入任何行动。", p)
             }
-            HintText("也可以直接在下方输入任何行动。", p)
         }
     }
 }
@@ -571,6 +617,8 @@ private fun TurnBlock(
     turn: GameTurn,
     p: Palette,
     isLast: Boolean,
+    isLatest: Boolean,
+    previousOptions: List<GameOption>,
     showDebug: Boolean,
     onShowUsage: (GameTurn) -> Unit,
 ) {
@@ -589,14 +637,13 @@ private fun TurnBlock(
             }
         }
         Spacer(Modifier.height(7.dp))
-        val accent = when (resp?.panel) {
-            "combat" -> p.danger
-            "hack" -> p.purple
-            "market" -> p.gold
-            "relation" -> p.pink
-            "explore" -> p.green
-            else -> p.accent
+        if (isLatest && !session.busy && session.error == null &&
+            (previousOptions.isNotEmpty() || turn.player.isNotBlank())
+        ) {
+            ChosenActions(previousOptions, turn.player, p)
+            Spacer(Modifier.height(7.dp))
         }
+        val accent = panelAccent(resp?.panel, p)
         var debug by remember(turn.id) { mutableStateOf(false) }
         NeonPanel(
             palette = p,
@@ -666,6 +713,79 @@ private fun TurnBlock(
 }
 
 @Composable
+private fun ChosenActions(options: List<GameOption>, action: String, p: Palette) {
+    val query = action.trim()
+    val selected = options.firstOrNull {
+        it.text.trim() == query || it.prompt?.trim() == query
+    }
+    val isCustom = selected == null && query.isNotBlank()
+
+    SectionLabel(if (isCustom) "本轮行动（自定义）" else "本轮选择", p)
+    Spacer(Modifier.height(5.dp))
+
+    if (isCustom) {
+        val accent = p.accentBright
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(9.dp))
+                .background(accent.copy(alpha = 0.12f))
+                .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(9.dp))
+                .padding(horizontal = 9.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Edit, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(7.dp))
+            Text(
+                query,
+                style = MaterialTheme.typography.bodySmall,
+                color = p.text,
+                modifier = Modifier.weight(1f),
+                maxLines = 2,
+            )
+            Icon(Icons.Outlined.Check, contentDescription = "已执行", tint = accent, modifier = Modifier.size(15.dp))
+        }
+        Spacer(Modifier.height(5.dp))
+    }
+
+    options.forEach { option ->
+        val isSelected = selected != null && option == selected
+        val color = p.kindColor(option.kind)
+        val alpha = if (isSelected) 1f else 0.42f
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (isSelected) color.copy(alpha = 0.12f) else p.panelAlt.copy(alpha = 0.22f))
+                .border(
+                    1.dp,
+                    if (isSelected) color.copy(alpha = 0.55f) else p.border.copy(alpha = 0.35f),
+                    RoundedCornerShape(8.dp),
+                )
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Pill(p.kindLabel(option.kind), if (isSelected) color else p.muted, p)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                option.text,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isSelected) p.text else p.muted.copy(alpha = alpha),
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (isSelected) {
+                Icon(Icons.Outlined.Check, contentDescription = "已选", tint = color, modifier = Modifier.size(15.dp))
+            } else {
+                Text("未选", style = MaterialTheme.typography.labelSmall, color = p.muted.copy(alpha = 0.45f))
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+@Composable
 private fun OptionRow(option: GameOption, p: Palette, enabled: Boolean, onClick: () -> Unit) {
     val color = p.kindColor(option.kind)
     Row(
@@ -692,26 +812,51 @@ private fun OptionRow(option: GameOption, p: Palette, enabled: Boolean, onClick:
 
 @Composable
 private fun StreamingCard(session: GameSession, p: Palette) {
-    NeonPanel(p, title = "叙事核心推演中", accent = p.accentBright) {
-        val preview = session.streamPreview
-        if (preview.isNotBlank()) {
-            Text(preview, style = MaterialTheme.typography.bodyLarge)
-            Spacer(Modifier.height(8.dp))
+    val accent by animateColorAsState(
+        // 先沿用上一幕的场景色；解析到本回合的 p 字段后再平滑切换，避免输出/完成两套颜色
+        targetValue = panelAccent(
+            session.streamPanel ?: session.save.turns.lastOrNull()?.response?.panel,
+            p,
+        ),
+        animationSpec = tween(260),
+        label = "stream-accent",
+    )
+    val pending = pendingOptionsFor(session)
+    Column {
+        if (pending.isNotEmpty() || session.lastAction.isNotBlank()) {
+            ChosenActions(pending, session.lastAction, p)
+            Spacer(Modifier.height(7.dp))
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(14.dp),
-                color = p.accentBright,
-                strokeWidth = 2.dp,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (preview.isBlank()) "正在生成剧情…" else "接收中，完成后结算数值…",
-                style = MaterialTheme.typography.bodySmall,
-                color = p.muted,
-            )
+        NeonPanel(p, title = "叙事核心推演中", accent = accent) {
+            val preview = session.streamPreview
+            if (preview.isNotBlank()) {
+                Text(preview, style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(8.dp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    color = accent,
+                    strokeWidth = 2.dp,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (preview.isBlank()) "正在生成剧情…" else "接收中，完成后结算数值…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.muted,
+                )
+            }
         }
     }
+}
+
+private fun pendingOptionsFor(session: GameSession): List<GameOption> {
+    if (session.save.turns.isNotEmpty()) {
+        return session.save.turns.lastOrNull()?.response?.options.orEmpty()
+    }
+    return session.pack.opening?.options
+        ?.map { GameOption(it.kind, it.text, it.prompt) }
+        .orEmpty()
 }
 
 @Composable

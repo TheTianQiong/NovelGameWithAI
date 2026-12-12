@@ -17,6 +17,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -202,17 +205,29 @@ private fun PackRow(
             .padding(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(pack.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(8.dp))
-            if (pack.genre.isNotBlank()) Pill(pack.genre, p.accent, p)
-            Pill("${pack.creation.origins.size} 出身", p.muted, p)
-            Pill("${pack.npcs.size} NPC", p.muted, p)
-            Spacer(Modifier.weight(1f))
-            GhostButton("编辑", p, onClick = onEdit)
-            GhostButton("导出", p, onClick = onExport)
-            GhostButton("删除", p, onClick = onDelete)
+            Text(
+                pack.name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            IconAction(Icons.Outlined.Edit, "编辑 ${pack.name}", p, onClick = onEdit)
+            IconAction(Icons.Outlined.ContentCopy, "导出 ${pack.name} JSON", p, onClick = onExport)
+            IconAction(Icons.Outlined.DeleteOutline, "删除 ${pack.name}", p, tint = p.danger, onClick = onDelete)
         }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            "${pack.genre.ifBlank { "世界" }} · ${pack.creation.origins.size} 出身 · ${pack.npcs.size} NPC · " +
+                "作者 ${pack.author} · v${pack.version}",
+            style = MaterialTheme.typography.labelSmall,
+            color = p.muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         if (pack.tagline.isNotBlank()) {
+            Spacer(Modifier.height(3.dp))
             Text(
                 pack.tagline,
                 style = MaterialTheme.typography.bodySmall,
@@ -223,7 +238,7 @@ private fun PackRow(
         }
         Spacer(Modifier.height(3.dp))
         Text(
-            "作者 ${pack.author} · v${pack.version} · ${pack.stats.size} 状态 / ${pack.attributes.size} 属性 / ${pack.places.size} 地点",
+            "${pack.stats.size} 状态 / ${pack.attributes.size} 属性 / ${pack.places.size} 地点",
             style = MaterialTheme.typography.labelSmall,
             color = p.muted,
         )

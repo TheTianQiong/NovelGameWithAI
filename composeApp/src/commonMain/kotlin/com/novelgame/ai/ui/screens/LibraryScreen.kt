@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -28,6 +30,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.MaterialTheme
@@ -106,32 +110,99 @@ fun LibraryScreen() {
 
             if (saves.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column {
-                        SectionLabel("继续冒险", activePalette)
-                        Spacer(Modifier.height(10.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(saves.size) { index ->
-                                val meta = saves[index]
-                                SaveCard(meta, activePalette) { app.openGame(meta.id) }
+                    if (compactCards) {
+                        val savePager = rememberPagerState { saves.size }
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                SectionLabel("继续冒险", activePalette, Modifier.weight(1f))
+                                if (saves.size > 1) {
+                                    Text(
+                                        "${savePager.currentPage + 1} / ${saves.size}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = activePalette.muted,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(7.dp))
+                            HorizontalPager(
+                                state = savePager,
+                                modifier = Modifier.fillMaxWidth().height(108.dp),
+                                pageSpacing = 10.dp,
+                            ) { page ->
+                                val meta = saves[page]
+                                SaveCard(meta, activePalette, Modifier.fillMaxWidth().fillMaxHeight()) {
+                                    app.openGame(meta.id)
+                                }
+                            }
+                            if (saves.size > 1) {
+                                Spacer(Modifier.height(6.dp))
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    repeat(saves.size) { index ->
+                                        Box(
+                                            Modifier
+                                                .width(if (savePager.currentPage == index) 14.dp else 4.dp)
+                                                .height(4.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(
+                                                    if (savePager.currentPage == index) activePalette.accentBright
+                                                    else activePalette.border
+                                                )
+                                        )
+                                        if (index != saves.lastIndex) Spacer(Modifier.width(5.dp))
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Column {
+                            SectionLabel("继续冒险 (${saves.size})", activePalette)
+                            Spacer(Modifier.height(7.dp))
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(saves.size) { index ->
+                                    val meta = saves[index]
+                                    SaveCard(
+                                        meta,
+                                        activePalette,
+                                        Modifier.width(300.dp).height(108.dp),
+                                    ) { app.openGame(meta.id) }
+                                }
                             }
                         }
                     }
                 }
             }
 
+            val packsCollapsed = app.settings.worldPacksCollapsed
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SectionLabel("世界包", activePalette, Modifier.weight(1f))
-                    GhostButton("管理 / 导入", activePalette, icon = Icons.Outlined.Add) { app.navigate(Screen.Packs) }
+                    SectionLabel("世界包 (${packs.size})", activePalette, Modifier.weight(1f))
+                    IconAction(
+                        if (packsCollapsed) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess,
+                        if (packsCollapsed) "展开世界包" else "收起世界包",
+                        activePalette,
+                    ) {
+                        app.saveSettings(app.settings.copy(worldPacksCollapsed = !packsCollapsed))
+                    }
+                    GhostButton("管理", activePalette, icon = Icons.Outlined.Add) { app.navigate(Screen.Packs) }
                 }
             }
 
-            items(packs, key = { it.id }) { pack ->
-                WorldPackCard(pack, activePalette, compactCards) {
-                    app.navigate(Screen.NewGame(pack))
+            if (packsCollapsed) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    HintText("世界包已收起。点击上方箭头或「管理」查看全部 ${packs.size} 个世界包。", activePalette)
+                }
+            } else {
+                items(packs, key = { it.id }) { pack ->
+                    WorldPackCard(pack, activePalette, compactCards) {
+                        app.navigate(Screen.NewGame(pack))
+                    }
                 }
             }
 
@@ -362,10 +433,10 @@ private fun WorldPackCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        GhostButton("编辑", base) {
+                        GhostButton("编辑", base, icon = Icons.Outlined.Edit) {
                             app.navigate(Screen.PackEditor(pack, app.packJson(pack)))
                         }
-                        PrimaryButton("新游戏", base, onClick = onNewGame)
+                        PrimaryButton("新游戏", base, icon = Icons.Outlined.PlayArrow, onClick = onNewGame)
                     }
                 }
             }
@@ -373,16 +444,20 @@ private fun WorldPackCard(
 }
 
 @Composable
-private fun SaveCard(meta: SaveMeta, palette: Palette, onClick: () -> Unit) {
+private fun SaveCard(
+    meta: SaveMeta,
+    palette: Palette,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val shape = RoundedCornerShape(12.dp)
     Column(
-        Modifier
-            .widthIn(min = 220.dp, max = 260.dp)
+        modifier
             .clip(shape)
             .background(palette.panelAlt.copy(alpha = 0.9f))
             .border(1.dp, palette.border, shape)
             .clickable { onClick() }
-            .padding(10.dp)
+            .padding(horizontal = 11.dp, vertical = 9.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -394,13 +469,15 @@ private fun SaveCard(meta: SaveMeta, palette: Palette, onClick: () -> Unit) {
             )
             if (meta.finished) Pill("已完结", palette.danger, palette)
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         Text(meta.packName, style = MaterialTheme.typography.bodySmall, color = palette.muted, maxLines = 1)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.weight(1f))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Pill("${meta.turnCount} 回合", palette.accent, palette)
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(7.dp))
             Text(formatDate(meta.updatedAt), style = MaterialTheme.typography.labelSmall, color = palette.muted)
+            Spacer(Modifier.weight(1f))
+            Text("继续 ›", style = MaterialTheme.typography.labelSmall, color = palette.accentBright)
         }
     }
 }

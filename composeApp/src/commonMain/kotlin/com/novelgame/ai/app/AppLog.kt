@@ -107,7 +107,7 @@ object AppLog {
 
     fun diagnostics(settings: AppSettings, platform: String, dataDir: String): String = buildString {
         appendLine("叙界诊断报告")
-        appendLine("版本：${com.novelgame.ai.core.BuildInfo.VERSION} (${com.novelgame.ai.core.BuildInfo.BUILD}) · ${com.novelgame.ai.core.BuildInfo.CHANNEL}")
+        appendLine("版本：${com.novelgame.ai.core.BuildInfo.DISPLAY} · ${com.novelgame.ai.core.BuildInfo.CHANNEL}")
         appendLine("平台：$platform")
         appendLine("数据目录：$dataDir")
         appendLine("时间：${formatDate(nowMillis())}")
