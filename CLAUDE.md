@@ -52,8 +52,11 @@ Wasm build needs Binaryen; root build.gradle.kts points its download at `ghfast.
 - **Density and font scale share LocalDensity.** `RealmTheme` scales dp with `uiScale`
   and sp with `fontSize`; don't reintroduce fixed typography scaling.
 - **Version comes from BuildInfo.kt.** Format `major.minor.patch(YYYYMMDDNN)`, e.g.
-  `0.4.1(2026121201)`. Keep Android versionName/versionCode, desktop packageVersion,
+  `0.4.2(2026121202)`. Keep Android versionName/versionCode, desktop packageVersion,
   logs, About and `release/Xujie-<version>-<build>-*` artifact names in sync.
+- **Updates come from GitHub Releases.** `UpdateService` filters stable/beta, compares
+  semver + build code, and optionally prefixes API/page/asset URLs with an accelerator.
+  Release assets must keep platform names: `*android*.apk`, `*windows*.zip`, `*web*.zip`.
 
 ## Layout
 
@@ -77,7 +80,7 @@ commonTest:       parser/engine/crypto/pack tests
 
 ## Testing / verification
 
-- `desktopTest` (24 tests) covers parser, engine clamps/death/items, SHA-256 vectors, pack
+- `desktopTest` (27 tests) covers parser, engine clamps/death/items, SHA-256 vectors, pack
   validity, WebDAV auto-MKCOL, OkHttp MKCOL/SSE, settings-sync and logging redaction, and
   OpenAI/DeepSeek cache-usage parsing.
 - Web needs a local HTTP server with `.wasm` MIME; CORS is required for AI APIs.

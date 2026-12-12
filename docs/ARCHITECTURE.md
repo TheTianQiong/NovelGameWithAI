@@ -103,9 +103,19 @@ saves/<saveId>.json
 
 桌面宽屏使用右侧状态栏；窄屏通过菜单打开状态面板。三端共用同一套 Compose UI。
 
+### `core/update`
+
+`UpdateService` 读取 GitHub Releases API，按 `stable / beta` 渠道筛选版本，使用 `主.次.修订(构建号)` 比较。可选加速前缀会同时用于 API 重试、发布页与资产下载链接；平台自动选择资产：
+
+- Android：`.apk`
+- Windows：文件名含 `windows` 的 `.zip/.exe/.msi`
+- Web：文件名含 `web` 的 `.zip`
+
+设置中的「更新」页负责渠道、自动检查、仓库地址与加速前缀；启动后 12 小时内最多自动检查一次，失败只写日志，不打断游戏。下载通过系统浏览器 / 外部应用完成。
+
 ### 版本与产物
 
-`core/BuildInfo.kt` 是版本唯一来源，格式 `主.次.修订(YYYYMMDDNN)`，例如 `0.4.1(2026121201)`。Android `versionName`、桌面 `packageVersion`、日志与「关于」页均从这里取值；`scripts/build_all.ps1` 读取它并以 `Xujie-<版本>-<构建>-<平台>` 命名发布产物。
+`core/BuildInfo.kt` 是版本唯一来源，格式 `主.次.修订(YYYYMMDDNN)`，例如 `0.4.2(2026121202)`。Android `versionName`、桌面 `packageVersion`、日志与「关于」页均从这里取值；`scripts/build_all.ps1` 读取它并以 `Xujie-<版本>-<构建>-<平台>` 命名发布产物。
 
 ### 平台层
 

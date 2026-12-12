@@ -18,6 +18,9 @@ import com.novelgame.ai.core.storage.GameRepository
 import com.novelgame.ai.core.storage.ImportResult
 import com.novelgame.ai.core.sync.SyncOutcome
 import com.novelgame.ai.core.sync.SyncService
+import com.novelgame.ai.core.update.UpdateInfo
+import com.novelgame.ai.core.update.UpdateResult
+import com.novelgame.ai.core.update.UpdateService
 import com.novelgame.ai.core.util.AppJson
 import com.novelgame.ai.core.util.PrettyJson
 import com.novelgame.ai.core.util.newId
@@ -35,6 +38,7 @@ class AppController(val env: AppEnv) {
     val repo = GameRepository(env.store)
     val sync = SyncService(env.http, repo)
     val router = AiRouter(env.http)
+    val updater = UpdateService(env.http)
 
     var ready by mutableStateOf(false)
         private set
@@ -51,6 +55,12 @@ class AppController(val env: AppEnv) {
     var toast by mutableStateOf<String?>(null)
         private set
     var globalBusy by mutableStateOf(false)
+        private set
+    var updateInfo by mutableStateOf<UpdateInfo?>(null)
+        private set
+    var updateChecking by mutableStateOf(false)
+        private set
+    var updateMessage by mutableStateOf<String?>(null)
         private set
 
     private var backupJob: Job? = null
@@ -74,7 +84,68 @@ class AppController(val env: AppEnv) {
             packs = repo.bundledPacks()
         } finally {
             ready = true
+            maybeAutoCheckUpdates()
         }
+    }
+
+    private fun maybeAutoCheckUpdates() {
+        val cfg = settings.update
+        if (!cfg.autoCheck) return
+        if (nowMillis() - cfg.lastCheckAt < 12 * 60 * 60 * 1000L) return
+        scope.launch { checkUpdates(manual = false) }
+    }
+
+    suspend fun checkUpdates(manual: Boolean): UpdateResult {
+        if (updateChecking) return UpdateResult(false, "正在检查更新…")
+        updateChecking = true
+        updateMessage = null
+        val result = runCatching { updater.check(settings.update, env.platformName) }.getOrElse {
+            AppLog.error("update", "检查更新异常", it)
+            UpdateResult(false, "检查更新失败：${it.message ?: "未知错误"}")
+        }
+        updateChecking = false
+        updateMessage = if (manual || result.ok) result.message else null
+        // 无论成功失败都记录检查时间，避免离线时每次启动都请求
+        val next = settings.copy(update = settings.update.copy(lastCheckAt = nowMillis()))
+        saveSettings(next)
+        if (result.ok) {
+            updateInfo = if (result.newer) result.info else null
+            AppLog.info("update", "${result.message}${result.info?.tag?.let { " · $it" } ?: ""}")
+            if (!manual && result.newer) {
+                val info = result.info
+                if (info != null && info.tag != settings.update.skippedTag) {
+                    notify("发现新版本 ${info.tag}，可在「设置 · 更新」查看")
+                }
+            }
+        } else {
+            AppLog.warn("update", result.message)
+            if (manual) notify(result.message)
+        }
+        return result
+    }
+
+    fun clearUpdateState() {
+        updateMessage = null
+        updateInfo = null
+    }
+
+    fun skipUpdate(tag: String) {
+        if (tag.isBlank()) return
+        saveSettings(settings.copy(update = settings.update.copy(skippedTag = tag)))
+        updateInfo = null
+        notify("已跳过版本 $tag")
+    }
+
+    fun downloadUpdate() {
+        val info = updateInfo ?: return
+        val url = info.downloadUrl ?: info.pageUrl
+        AppLog.info("update", "打开更新链接：${info.tag} · $url")
+        openExternalUrl(url)
+    }
+
+    fun openReleasePage() {
+        val info = updateInfo ?: return
+        openExternalUrl(info.pageUrl)
     }
 
     private fun mergeDefaults(loaded: AppSettings): AppSettings {

@@ -35,10 +35,13 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.SystemUpdateAlt
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novelgame.ai.app.AppLog
@@ -90,6 +94,7 @@ private enum class SettingsTab(val label: String, val hint: String) {
     Context("上下文", "携带回合、剧情压缩与已读剧情浏览方式"),
     Data("数据", "导入导出、本地统计与清空数据"),
     Cloud("云同步", "WebDAV / S3 备份与用户设置同步"),
+    Update("更新", "正式版 / 测试版、自动检查与加速下载"),
     Logs("运行日志", "操作记录、错误、诊断报告与反馈信息"),
     About("关于", "版本、设计原则、技术栈与反馈"),
 }
@@ -193,6 +198,7 @@ fun SettingsScreen() {
                             SettingsTab.Context -> ContextTab(p)
                             SettingsTab.Data -> DataTab(p)
                             SettingsTab.Cloud -> CloudTab(p)
+                            SettingsTab.Update -> UpdateTab(p)
                             SettingsTab.Logs -> LogsTab(p)
                             SettingsTab.About -> AboutTab(p) { active = SettingsTab.Logs }
                         }
@@ -222,6 +228,7 @@ private fun SettingsEntry(tab: SettingsTab, p: Palette, onClick: () -> Unit) {
             SettingsTab.Context -> Icons.Outlined.Tune
             SettingsTab.Data -> Icons.Outlined.Storage
             SettingsTab.Cloud -> Icons.Outlined.CloudUpload
+            SettingsTab.Update -> Icons.Outlined.SystemUpdateAlt
             SettingsTab.Logs -> Icons.Outlined.BugReport
             SettingsTab.About -> Icons.Outlined.Info
         }
@@ -970,6 +977,142 @@ private fun CloudTab(p: Palette) {
             "WebDAV 使用 Basic Auth，会自动创建远程目录与 saves/、packs/ 子目录；S3 使用 SigV4（兼容缤纷云、MinIO、Cloudflare R2 等）。备份包含存档、自定义世界包，以及外观 / 上下文 / 服务商公开参数等用户设置；API Key、自定义鉴权头与云同步密码不会上传。从云端恢复时密钥保留本机值。",
             p,
         )
+    }
+}
+
+@Composable
+private fun UpdateTab(p: Palette) {
+    val app = LocalApp.current
+    val cfg = app.settings.update
+    val info = app.updateInfo
+
+    fun persist(next: com.novelgame.ai.core.model.UpdateSettings) {
+        app.saveSettings(app.settings.copy(update = next))
+    }
+
+    NeonPanel(p, title = "当前版本", accent = p.accentBright) {
+        Text(
+            "v${com.novelgame.ai.core.BuildInfo.DISPLAY}",
+            style = MaterialTheme.typography.titleMedium,
+            color = p.accentBright,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.height(3.dp))
+        HintText("${app.platformLabel()} · 更新源：${cfg.repo}", p)
+    }
+
+    NeonPanel(p, title = "更新渠道", accent = p.green) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("stable" to "正式版", "beta" to "测试版").forEach { (id, label) ->
+                Pill(label, p.green, p, filled = cfg.channel == id, onClick = {
+                    persist(cfg.copy(channel = id))
+                    app.clearUpdateState()
+                })
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        SettingSwitch(
+            "启动时自动检查更新",
+            cfg.autoCheck,
+            { persist(cfg.copy(autoCheck = it)) },
+            p,
+            "每 12 小时最多检查一次；发现新版本后在应用内提示",
+        )
+        HintText("正式版只显示非预发布版本；测试版会包含 GitHub 上标记为 pre-release 的版本。", p)
+    }
+
+    NeonPanel(p, title = "国内加速", accent = p.gold) {
+        SettingSwitch(
+            "GitHub 链接使用加速前缀",
+            cfg.useAcceleration,
+            { persist(cfg.copy(useAcceleration = it)) },
+            p,
+            "检查更新失败时会自动尝试加速地址；下载链接也会加上前缀",
+        )
+        Spacer(Modifier.height(4.dp))
+        DarkField(
+            value = cfg.accelerator,
+            onValueChange = { persist(cfg.copy(accelerator = it)) },
+            label = "加速前缀",
+            palette = p,
+            placeholder = "https://ghfast.top/",
+        )
+        Spacer(Modifier.height(4.dp))
+        HintText("最终地址 = 前缀 + 原始 GitHub 链接。可换成你自己的反向代理，例如 https://your-proxy/。", p)
+        Spacer(Modifier.height(6.dp))
+        DarkField(
+            value = cfg.repo,
+            onValueChange = { persist(cfg.copy(repo = it)) },
+            label = "GitHub 仓库",
+            palette = p,
+            placeholder = "owner/repo",
+        )
+    }
+
+    NeonPanel(p, title = "检查更新", accent = p.accent) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton(
+                if (app.updateChecking) "检查中…" else "检查更新",
+                p,
+                enabled = !app.updateChecking,
+                icon = Icons.Outlined.Refresh,
+            ) {
+                app.scope.launch { app.checkUpdates(manual = true) }
+            }
+            GhostButton("打开发布页", p, enabled = info != null, icon = Icons.AutoMirrored.Outlined.OpenInNew) {
+                app.openReleasePage()
+            }
+        }
+        app.updateMessage?.let {
+            Spacer(Modifier.height(7.dp))
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (it.contains("失败")) p.gold else p.green,
+            )
+        }
+        if (info != null) {
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    info.name.ifBlank { info.tag },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = p.accentBright,
+                    modifier = Modifier.weight(1f),
+                )
+                if (info.prerelease) Pill("测试版", p.gold, p)
+            }
+            Text(info.tag, style = MaterialTheme.typography.labelSmall, color = p.muted)
+            if (info.notes.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    info.notes,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.text,
+                    maxLines = 12,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            val downloadLabel = when (app.env.platformName) {
+                "Android" -> "下载 APK"
+                "Windows" -> "下载 Windows 包"
+                else -> "下载网页包"
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PrimaryButton(downloadLabel, p, icon = Icons.Outlined.Download) { app.downloadUpdate() }
+                GhostButton("跳过此版本", p) { app.skipUpdate(info.tag) }
+            }
+            Spacer(Modifier.height(5.dp))
+            HintText(
+                if (app.env.platformName == "Windows") {
+                    "下载 ZIP 后解压覆盖应用目录即可；更新前建议先导出存档。"
+                } else {
+                    "下载由系统浏览器完成；Android 下载 APK 后按系统提示安装。"
+                },
+                p,
+            )
+        }
     }
 }
 

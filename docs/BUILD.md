@@ -18,21 +18,21 @@
 
 ## 2. 版本号与产物命名
 
-版本格式：`主.次.修订(YYYYMMDDNN)`，例如 `0.4.1(2026121201)`。
+版本格式：`主.次.修订(YYYYMMDDNN)`，例如 `0.4.2(2026121202)`。
 唯一来源是 `composeApp/src/commonMain/kotlin/com/novelgame/ai/core/BuildInfo.kt`：
 
-- `VERSION = "0.4.1"`
-- `BUILD = "2026121201"`（构建日期 + 当日序号）
-- `VERSION_CODE = 2026121201`（Android versionCode）
-- `DISPLAY = "0.4.1(2026121201)"`
+- `VERSION = "0.4.2"`
+- `BUILD = "2026121202"`（构建日期 + 当日序号）
+- `VERSION_CODE = 2026121202`（Android versionCode）
+- `DISPLAY = "0.4.2(2026121202)"`
 
 Android `versionName`、桌面 `packageVersion`、窗口标题、日志与关于页都应与它一致。
 `scripts/build_all.ps1` 会自动读取这些值，并输出：
 
 ```
-release/Xujie-0.4.1-2026121201-android-debug.apk
-release/Xujie-0.4.1-2026121201-web.zip
-release/Xujie-0.4.1-2026121201-windows-x64.zip
+release/Xujie-0.4.2-2026121202-android-debug.apk
+release/Xujie-0.4.2-2026121202-web.zip
+release/Xujie-0.4.2-2026121202-windows-x64.zip
 ```
 
 ## 3. 常用命令
@@ -227,7 +227,7 @@ sdk.dir=C\:\\Users\\<用户名>\\AppData\\Local\\Android\\Sdk
 - [ ] 安卓真机跑一局（键盘、滚动、存档、状态栏安全区、系统/边缘返回）
 - [ ] 网页端在 Chrome / Edge 跑一局（CORS、IndexedDB）
 - [ ] 更新 `BuildInfo.VERSION` / `BUILD`、`versionName` / `versionCode`、桌面 `packageVersion` 与 README
-- [ ] `git tag vX.Y.Z-YYYYMMDDNN` 并推送标签（如 `v0.4.1-2026121201`）
+- [ ] `git tag vX.Y.Z-YYYYMMDDNN` 并推送标签（如 `v0.4.2-2026121202`）
 - [ ] 确认未把 `local.properties`、API Key、导出文件提交到仓库
 
 ### Binaryen 下载失败（Wasm 构建）

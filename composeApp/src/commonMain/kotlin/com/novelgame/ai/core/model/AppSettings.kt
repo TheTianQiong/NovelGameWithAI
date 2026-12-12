@@ -41,6 +41,20 @@ data class S3Config(
 )
 
 @Serializable
+data class UpdateSettings(
+    /** GitHub owner/repo，发布 Release 作为更新源 */
+    val repo: String = "TheTianQiong/NovelGameWithAI",
+    /** stable | beta */
+    val channel: String = "stable",
+    val autoCheck: Boolean = true,
+    val useAcceleration: Boolean = true,
+    /** 例如 https://ghfast.top/ ，会拼在 GitHub 链接前 */
+    val accelerator: String = "https://ghfast.top/",
+    val lastCheckAt: Long = 0,
+    val skippedTag: String = "",
+)
+
+@Serializable
 data class CloudSettings(
     val mode: String = "none",
     val webdav: WebDavConfig = WebDavConfig(),
@@ -73,6 +87,7 @@ data class AppSettings(
     val settingsAnimations: Boolean = true,
     /** 主页世界包列表是否收起 */
     val worldPacksCollapsed: Boolean = false,
+    val update: UpdateSettings = UpdateSettings(),
     val cloud: CloudSettings = CloudSettings(),
     val acceptedLocalOnly: Boolean = false,
     val showProtocolDebug: Boolean = false,

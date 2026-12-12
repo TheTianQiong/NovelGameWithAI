@@ -362,14 +362,6 @@ private fun panelAccent(kind: String?, p: Palette): Color = when (kind) {
     else -> p.accent
 }
 
-private fun previousOptionsFor(session: GameSession, index: Int): List<GameOption> {
-    if (index <= 0) {
-        return session.pack.opening?.options
-            ?.map { GameOption(it.kind, it.text, it.prompt) }
-            .orEmpty()
-    }
-    return session.save.turns.getOrNull(index - 1)?.response?.options.orEmpty()
-}
 
 /**
  * 横向翻页阅读：一次只显示一个已发生回合，左右滑动或点箭头切换。
@@ -467,17 +459,16 @@ private fun HorizontalGameFeed(
                     "opening" -> OpeningCard(session, session.pack, p)
                     "turn" -> {
                         val turn = page.turn ?: return@Column
+                        val turnIndex = session.save.turns.indexOfFirst { it.id == turn.id }
                         TurnBlock(
                             session = session,
                             turn = turn,
                             p = p,
                             isLast = turn.id == session.save.turns.lastOrNull()?.id &&
                                 !session.busy && session.ending == null,
-                            isLatest = turn.id == session.save.turns.lastOrNull()?.id,
-                            previousOptions = previousOptionsFor(
-                                session,
-                                session.save.turns.indexOfFirst { it.id == turn.id },
-                            ),
+                            nextAction = if (!session.busy && turnIndex == session.save.turns.lastIndex - 1) {
+                                session.save.turns.getOrNull(turnIndex + 1)?.player
+                            } else null,
                             showDebug = session.app.settings.showProtocolDebug,
                             onShowUsage = onShowUsage,
                         )
@@ -541,8 +532,9 @@ private fun GameFeed(
                 turn = turn,
                 p = p,
                 isLast = index == session.save.turns.lastIndex && !session.busy && session.ending == null,
-                isLatest = index == session.save.turns.lastIndex,
-                previousOptions = previousOptionsFor(session, index),
+                nextAction = if (!session.busy && index == session.save.turns.lastIndex - 1) {
+                    session.save.turns.getOrNull(index + 1)?.player
+                } else null,
                 showDebug = session.app.settings.showProtocolDebug,
                 onShowUsage = onShowUsage,
             )
@@ -617,8 +609,7 @@ private fun TurnBlock(
     turn: GameTurn,
     p: Palette,
     isLast: Boolean,
-    isLatest: Boolean,
-    previousOptions: List<GameOption>,
+    nextAction: String?,
     showDebug: Boolean,
     onShowUsage: (GameTurn) -> Unit,
 ) {
@@ -637,12 +628,6 @@ private fun TurnBlock(
             }
         }
         Spacer(Modifier.height(7.dp))
-        if (isLatest && !session.busy && session.error == null &&
-            (previousOptions.isNotEmpty() || turn.player.isNotBlank())
-        ) {
-            ChosenActions(previousOptions, turn.player, p)
-            Spacer(Modifier.height(7.dp))
-        }
         val accent = panelAccent(resp?.panel, p)
         var debug by remember(turn.id) { mutableStateOf(false) }
         NeonPanel(
@@ -707,6 +692,13 @@ private fun TurnBlock(
                         color = p.muted,
                     )
                 }
+            }
+        }
+        if (nextAction != null) {
+            val options = resp?.options.orEmpty()
+            if (options.isNotEmpty() || nextAction.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                ChosenActions(options, nextAction, p)
             }
         }
     }
