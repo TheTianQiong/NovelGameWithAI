@@ -58,10 +58,11 @@
 
 ## 验证
 
-- `desktopTest`：27 项测试，覆盖解析器、引擎夹取/死亡/物品、高负荷状态、紧凑状态行、SHA-256/HMAC、SSE 分片、内置世界包校验、WebDAV 自动建目录、OpenAI/DeepSeek 缓存用量解析、OkHttp MKCOL/流式读取、设置同步与日志脱敏。
+- `desktopTest`：27 项测试，覆盖解析器、引擎夹取/死亡/物品、高负荷状态、紧凑状态行、SHA-256/HMAC、SSE 分片、内置世界包校验、WebDAV 自动建目录、OpenAI/DeepSeek 缓存用量解析、OkHttp MKCOL/流式读取、设置同步与日志脱敏、更新渠道/版本比较与加速链接。
 - 三端编译通过：桌面 JVM、Android Debug、Wasm。
 - 桌面免安装目录、Android Debug APK、Web 生产构建均成功。
 - Web 使用无头 Edge + 本地 mock OpenAI SSE 完成一局，并在 390×844 视口检查书库、创角、游戏、状态弹窗、设置分类、字号/密度、图标按钮、横向翻页、选择留痕、流式/完成配色、存档轮播、世界包收起与 AI 教程。
+- 「更新」页已对真实 GitHub Releases API 检查成功，显示当前为最新版本；Android APK / Web ZIP 加速下载链接返回 200。
 
 ## 已知限制
 
