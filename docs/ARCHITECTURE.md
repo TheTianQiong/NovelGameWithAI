@@ -66,6 +66,8 @@ AI 永远拿不到“直接改写完整状态”的权限，只能给变化量�
 
 服务商按 `SaveGame.providerId` 解析，空值回落到 `AppSettings.activeProviderId`。更换服务商不会清空历史或状态，但新服务商没有已建立的前缀缓存；UI 在已有回合时必须先提示未缓存输入 Token 与费用上升的风险。
 
+叙事长度 `SaveGame.narrativeLength` 决定系统提示词中 `n` 的句数与字数上限（精简 80 / 标准 120 / 详细 260 / 长篇 500 字），因此属于静态前缀的一部分；中途修改会改变系统提示词，需要提示缓存重建。新存档默认值来自 `AppSettings.defaultNarrativeLength`，旧存档缺省按标准处理。
+
 ### `core/storage`
 
 `LocalStore` 是路径式键值接口：
@@ -128,7 +130,7 @@ saves/<saveId>.json
 
 ### 版本与产物
 
-`core/BuildInfo.kt` 是版本唯一来源，格式 `主.次.修订(YYYYMMDDNN)`，例如 `0.7.0(2026121303)`。Android `versionName`、桌面 `packageVersion`、日志与「关于」页均从这里取值；`scripts/build_all.ps1` 读取它并以 `Xujie-<版本>-<构建>-<平台>` 命名发布产物。
+`core/BuildInfo.kt` 是版本唯一来源，格式 `主.次.修订(YYYYMMDDNN)`，例如 `0.7.1(2026121304)`。Android `versionName`、桌面 `packageVersion`、日志与「关于」页均从这里取值；`scripts/build_all.ps1` 读取它并以 `Xujie-<版本>-<构建>-<平台>` 命名发布产物。
 
 ### 平台层
 

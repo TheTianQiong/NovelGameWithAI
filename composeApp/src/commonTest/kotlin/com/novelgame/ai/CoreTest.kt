@@ -6,6 +6,7 @@ import com.novelgame.ai.core.crypto.PackSeal
 import com.novelgame.ai.core.engine.GameEngine
 import com.novelgame.ai.core.model.CharacterSetup
 import com.novelgame.ai.core.model.GameTurn
+import com.novelgame.ai.core.model.NarrativeLengths
 import com.novelgame.ai.core.model.NpcUpdate
 import com.novelgame.ai.core.model.SaveGame
 import com.novelgame.ai.core.model.PlaceDef
@@ -382,6 +383,30 @@ class PackSealTest {
         val replacement = if (sealed[start] == 'A') 'B' else 'A'
         val tampered = sealed.substring(0, start) + replacement + sealed.substring(start + 1)
         assertNull(PackSeal.open(tampered))
+    }
+}
+
+class NarrativeLengthPromptTest {
+    @Test
+    fun promptFollowsSavedNarrativeLength() {
+        val pack = minimalPack()
+        fun system(id: String): String = PromptBuilder.buildMessages(
+            pack,
+            SaveGame(id = "s", packId = "t", narrativeLength = id),
+            "继续",
+            4,
+        ).first().content
+
+        val concise = system(NarrativeLengths.CONCISE)
+        assertTrue(concise.contains("≤80字"))
+        assertTrue(concise.contains("1~2句"))
+
+        val standard = system(NarrativeLengths.STANDARD)
+        assertTrue(standard.contains("≤120字"))
+
+        val long = system(NarrativeLengths.LONG)
+        assertTrue(long.contains("≤500字"))
+        assertTrue(long.contains("6~10句"))
     }
 }
 

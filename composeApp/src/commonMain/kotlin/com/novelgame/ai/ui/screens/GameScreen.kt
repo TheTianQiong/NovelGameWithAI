@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ChevronLeft
@@ -87,6 +88,7 @@ import com.novelgame.ai.app.Screen
 import com.novelgame.ai.core.model.ChartSeries
 import com.novelgame.ai.core.model.GameOption
 import com.novelgame.ai.core.model.GameTurn
+import com.novelgame.ai.core.model.NarrativeLengths
 import com.novelgame.ai.core.model.QuickAction
 import com.novelgame.ai.core.model.TurnChart
 import com.novelgame.ai.core.model.WorldPack
@@ -113,7 +115,7 @@ import com.novelgame.ai.ui.theme.parseColor
 import com.novelgame.ai.ui.theme.palette
 import kotlinx.coroutines.launch
 
-private enum class GameModal { Status, Quests, Inventory, Relations, Map, Saves, Ai, Help, Menu }
+private enum class GameModal { Status, Quests, Inventory, Relations, Map, Saves, Ai, Narrative, Help, Menu }
 
 @Composable
 fun GameScreen() {
@@ -1224,6 +1226,19 @@ private fun GameModalHost(
                 }
             },
         )
+        GameModal.Narrative -> NarrativeLengthModal(
+            current = session.save.narrativeLength,
+            hasTurns = session.save.turns.isNotEmpty(),
+            p = p,
+            onClose = onClose,
+            onPick = { id ->
+                onClose()
+                app.scope.launch {
+                    session.switchNarrativeLength(id)
+                    app.refreshSaves()
+                }
+            },
+        )
         GameModal.Menu -> Modal("菜单", p, onClose, accent = p.accentBright) {
             MenuRow("状态与关系", "查看当前数值、异常与好感", Icons.Outlined.Person, p) { onSwitch(GameModal.Status) }
             MenuRow("任务", "进行中、已完成与失败的任务", Icons.Outlined.Checklist, p) { onSwitch(GameModal.Quests) }
@@ -1235,6 +1250,12 @@ private fun GameModalHost(
                 Icons.Outlined.SmartToy,
                 p,
             ) { onSwitch(GameModal.Ai) }
+            MenuRow(
+                "叙事长度",
+                "${NarrativeLengths.of(session.save.narrativeLength).label} · 修改会重建提示词缓存",
+                Icons.AutoMirrored.Outlined.Notes,
+                p,
+            ) { onSwitch(GameModal.Narrative) }
             MenuRow("地图", "查看已探索地点与危险等级", Icons.Outlined.Map, p) { onSwitch(GameModal.Map) }
             MenuRow("设置", "AI、外观、日志与同步", Icons.Outlined.Settings, p) { app.navigate(Screen.Settings) }
             MenuRow("帮助", "玩法与省流原理", Icons.AutoMirrored.Outlined.HelpOutline, p) { onSwitch(GameModal.Help) }
@@ -1311,6 +1332,93 @@ private fun SavesContent(session: GameSession, p: Palette, onClose: () -> Unit) 
                 Spacer(Modifier.height(8.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun NarrativeLengthModal(
+    current: String,
+    hasTurns: Boolean,
+    p: Palette,
+    onClose: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    var pending by remember { mutableStateOf<String?>(null) }
+
+    fun request(id: String) {
+        if (hasTurns && id != current) pending = id else onPick(id)
+    }
+
+    Modal("叙事长度", p, onClose, accent = p.purple) {
+        Text(
+            "叙事长度会写入本存档的系统提示词，决定 AI 每回合写 1~2 句还是 6~10 句。" +
+                "长度越长，输出 Token 越多，剧情信息密度也会变化。",
+            style = MaterialTheme.typography.bodySmall,
+            color = p.muted,
+        )
+        Spacer(Modifier.height(10.dp))
+
+        val target = pending
+        if (target != null) {
+            NeonPanel(p, accent = p.gold, title = "修改叙事长度") {
+                Text(
+                    "已有剧情时修改会改变系统提示词，之前建立的前缀缓存从下一回合起失效，" +
+                        "之后可能出现更多未缓存输入 Token。历史、状态与选项不受影响。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.text,
+                )
+                Spacer(Modifier.height(9.dp))
+                ConfirmRow(
+                    palette = p,
+                    message = "仍要改为「${NarrativeLengths.of(target).label}」吗？",
+                    confirmText = "确认修改",
+                    danger = false,
+                    onConfirm = {
+                        pending = null
+                        onPick(target)
+                    },
+                    onCancel = { pending = null },
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+
+        NarrativeLengths.all.forEach { spec ->
+            val selected = spec.id == current
+            val shape = RoundedCornerShape(9.dp)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(if (selected) p.purple.copy(alpha = 0.14f) else p.panelAlt.copy(alpha = 0.5f))
+                    .border(1.dp, if (selected) p.purple else p.border, shape)
+                    .clickable { request(spec.id) }
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            spec.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Pill("${spec.sentences} 句 · ≤${spec.maxChars} 字", p.purple, p)
+                    }
+                    Text(spec.hint, style = MaterialTheme.typography.labelSmall, color = p.muted)
+                }
+                if (selected) {
+                    Icon(Icons.Outlined.Check, contentDescription = null, tint = p.green, modifier = Modifier.size(19.dp))
+                }
+            }
+            Spacer(Modifier.height(7.dp))
+        }
+
+        HintText(
+            "建议在新开存档时决定；如果中途修改，确认提示后再继续。",
+            p,
+        )
     }
 }
 

@@ -131,6 +131,7 @@ class GameRepository(private val store: LocalStore) {
                     turnCount = save.turns.size,
                     finished = save.ending != null,
                     providerId = save.providerId,
+                    narrativeLength = save.narrativeLength,
                     totalTokens = save.usage.totalTokens,
                     cachedTokens = save.usage.cachedTokens,
                     cacheInputTokens = save.usage.cacheInputTokens,

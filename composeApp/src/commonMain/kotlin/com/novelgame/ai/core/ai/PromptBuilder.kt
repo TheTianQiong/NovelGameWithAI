@@ -17,7 +17,11 @@ data class ChatMessage(val role: String, val content: String)
  */
 object PromptBuilder {
 
-    fun systemPrompt(pack: WorldPack): String {
+    fun systemPrompt(
+        pack: WorldPack,
+        narrativeLength: String = com.novelgame.ai.core.model.NarrativeLengths.STANDARD,
+    ): String {
+        val narrative = com.novelgame.ai.core.model.NarrativeLengths.of(narrativeLength)
         val sb = StringBuilder()
         sb.append("你是《").append(pack.name).append("》的文字游戏引擎「叙事核心」，兼任所有NPC。")
         if (pack.author.isNotBlank()) sb.append("原作者：").append(pack.author).append("。")
@@ -30,7 +34,7 @@ object PromptBuilder {
             【输出协议 · 必须严格遵守】
             只输出一个 JSON 对象；不要代码块、不要解释、不要前后缀。
             键（可省略无变化项）：
-            t 时间(≤14字)  s 地点(≤14字)  n 剧情(1~3句,≤120字)
+            t 时间(≤14字)  s 地点(≤14字)  n 剧情(${narrative.sentences}句,≤${narrative.maxChars}字)
             o 选项数组2~5项 [["类型","文本"],...] 文本≤16字；类型=safe/risk/chance/relation/market/combat/hack/explore/story
             d 数值变化 {键:整数}，只写变化量，不写当前值
             i 物品变化 ["+医疗包x1","-信用芯片x1"]
@@ -59,7 +63,7 @@ object PromptBuilder {
             5. 概率判定由你内部掷骰，失败要有代价；失败也要写得有剧情价值。
             6. 数值变化必须克制、连贯，d 只反映本回合真实变化；不要凭空加钱加属性。
             7. 全性向：感情线不因玩家性别受限，尺度随玩家选择推进，不强行展开。
-            8. 剧情只写1~3句；时间、地点、敌情、提示尽量放进 t/s/x/m，不要长篇旁白。
+            8. 剧情只写${narrative.sentences}句，约不超过${narrative.maxChars}字；时间、地点、敌情、提示尽量放进 t/s/x/m，不要多余的长篇旁白。
             9. 不输出界面、状态卡、LaTeX、emoji——客户端会本地渲染界面。
             10. 玩家明显在送死时，用 x 给出醒目危险提示；提醒后仍执意，就如实让其承担后果。
             """.trimIndent()
@@ -144,7 +148,7 @@ object PromptBuilder {
         contextTurns: Int,
     ): List<ChatMessage> {
         val messages = mutableListOf<ChatMessage>()
-        messages += ChatMessage("system", systemPrompt(pack))
+        messages += ChatMessage("system", systemPrompt(pack, save.narrativeLength))
 
         val start = maxOf(save.summarizedTurns, save.turns.size - contextTurns.coerceIn(2, 30))
         val recent = save.turns.drop(start)

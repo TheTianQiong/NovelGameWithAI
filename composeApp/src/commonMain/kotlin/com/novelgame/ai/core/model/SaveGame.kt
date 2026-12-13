@@ -49,6 +49,8 @@ data class SaveGame(
     val title: String = "",
     /** 本存档固定使用的 AI 服务商；空字符串表示跟随设置中的默认服务商。 */
     val providerId: String = "",
+    /** concise | standard | detailed | long —— 本存档固定的叙事长度。 */
+    val narrativeLength: String = NarrativeLengths.STANDARD,
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
     val state: GameState = GameState(),
@@ -71,6 +73,7 @@ data class SaveMeta(
     val turnCount: Int,
     val finished: Boolean,
     val providerId: String = "",
+    val narrativeLength: String = NarrativeLengths.STANDARD,
     val totalTokens: Long = 0,
     val cachedTokens: Long = 0,
     val cacheInputTokens: Long = 0,

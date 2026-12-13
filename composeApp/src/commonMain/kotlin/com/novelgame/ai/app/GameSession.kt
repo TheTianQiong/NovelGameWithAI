@@ -69,6 +69,18 @@ class GameSession(
         AppLog.info("ai", "存档 ${save.id} 更换服务商：$before → ${activeProvider()?.name ?: "未配置"}")
     }
 
+    /**
+     * 修改叙事长度会改变系统提示词，前缀缓存从下一回合起需要重新建立。
+     */
+    suspend fun switchNarrativeLength(id: String) {
+        if (id == save.narrativeLength) return
+        val before = com.novelgame.ai.core.model.NarrativeLengths.of(save.narrativeLength).label
+        save = save.copy(narrativeLength = id, updatedAt = nowMillis())
+        app.repo.saveGame(save)
+        val after = com.novelgame.ai.core.model.NarrativeLengths.of(id).label
+        AppLog.info("ai", "存档 ${save.id} 叙事长度：$before → $after（提示词前缀缓存需重建）")
+    }
+
     fun canAct(): Boolean = !busy && ending == null
 
     fun submit(raw: String) {

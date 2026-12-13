@@ -69,6 +69,8 @@ data class AppSettings(
     val providers: List<ProviderConfig> = defaultProviders(),
     val activeProviderId: String = "deepseek",
     val contextTurns: Int = 8,
+    /** 新存档默认叙事长度；已有存档使用各自保存的值。 */
+    val defaultNarrativeLength: String = NarrativeLengths.STANDARD,
     val autoSummarize: Boolean = true,
     val summarizeEvery: Int = 12,
     /** 开局用同一段固定提示词预热服务商前缀缓存。 */

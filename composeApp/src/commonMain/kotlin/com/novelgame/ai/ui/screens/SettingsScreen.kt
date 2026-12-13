@@ -78,6 +78,7 @@ import com.novelgame.ai.app.AppLog
 import com.novelgame.ai.app.LocalApp
 import com.novelgame.ai.core.model.ChartSeries
 import com.novelgame.ai.core.model.CloudSettings
+import com.novelgame.ai.core.model.NarrativeLengths
 import com.novelgame.ai.core.model.ProviderConfig
 import com.novelgame.ai.core.model.S3Config
 import com.novelgame.ai.core.model.SaveGame
@@ -776,6 +777,7 @@ private fun SavesSettingsTab(p: Palette, onChangeProvider: (SaveMeta) -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Pill(app.providerLabel(meta.providerId), p.accentBright, p)
+                Pill(NarrativeLengths.of(meta.narrativeLength).label, p.purple, p)
                 Pill("${formatTokens(meta.totalTokens)} tok", p.blue, p)
                 val rate = if (meta.cacheInputTokens > 0) {
                     ((meta.cachedTokens * 100) / meta.cacheInputTokens).toInt().coerceIn(0, 100)
@@ -1211,6 +1213,33 @@ private fun ContextTab(p: Palette) {
             } else {
                 "游戏内连续滚动全部已发生回合。若屏幕较窄，可改为横向翻页，一次专注一个回合。"
             },
+            p,
+        )
+    }
+
+    NeonPanel(p, title = "新存档默认叙事长度", accent = p.purple) {
+        Text(
+            "只决定新开存档的初始值；每个存档仍可在创角或游戏菜单中单独修改。",
+            style = MaterialTheme.typography.bodySmall,
+            color = p.muted,
+        )
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            NarrativeLengths.all.forEach { spec ->
+                Pill(
+                    "${spec.label} · ≤${spec.maxChars}字",
+                    p.purple,
+                    p,
+                    filled = settings.defaultNarrativeLength == spec.id,
+                    onClick = {
+                        app.saveSettings(app.settings.copy(defaultNarrativeLength = spec.id))
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        HintText(
+            "当前：${NarrativeLengths.of(settings.defaultNarrativeLength).hint}。长度会进入系统提示词，直接影响输出 Token。",
             p,
         )
     }

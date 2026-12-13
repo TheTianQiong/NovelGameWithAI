@@ -335,7 +335,12 @@ class AppController(val env: AppEnv) {
         }
     }
 
-    fun newGame(pack: WorldPack, setup: CharacterSetup, providerId: String = "") {
+    fun newGame(
+        pack: WorldPack,
+        setup: CharacterSetup,
+        providerId: String = "",
+        narrativeLength: String = com.novelgame.ai.core.model.NarrativeLengths.STANDARD,
+    ) {
         scope.launch {
             globalBusy = true
             try {
@@ -348,6 +353,7 @@ class AppController(val env: AppEnv) {
                     packName = pack.name,
                     title = title,
                     providerId = providerId,
+                    narrativeLength = narrativeLength,
                     createdAt = now,
                     updatedAt = now,
                     state = state,

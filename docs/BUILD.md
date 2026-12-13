@@ -18,21 +18,21 @@
 
 ## 2. 版本号与产物命名
 
-版本格式：`主.次.修订(YYYYMMDDNN)`，例如 `0.7.0(2026121303)`。
+版本格式：`主.次.修订(YYYYMMDDNN)`，例如 `0.7.1(2026121304)`。
 唯一来源是 `composeApp/src/commonMain/kotlin/com/novelgame/ai/core/BuildInfo.kt`：
 
 - `VERSION = "0.7.0"`
 - `BUILD = "2026121303"`（构建日期 + 当日序号）
 - `VERSION_CODE = 2026121303`（Android versionCode）
-- `DISPLAY = "0.7.0(2026121303)"`
+- `DISPLAY = "0.7.1(2026121304)"`
 
 Android `versionName`、桌面 `packageVersion`、窗口标题、日志与关于页都应与它一致。
 `scripts/build_all.ps1` 会自动读取这些值，并输出：
 
 ```
-release/Xujie-0.7.0-2026121303-android-debug.apk
-release/Xujie-0.7.0-2026121303-web.zip
-release/Xujie-0.7.0-2026121303-windows-x64.zip
+release/Xujie-0.7.1-2026121304-android-debug.apk
+release/Xujie-0.7.1-2026121304-web.zip
+release/Xujie-0.7.1-2026121304-windows-x64.zip
 ```
 
 ## 3. 常用命令

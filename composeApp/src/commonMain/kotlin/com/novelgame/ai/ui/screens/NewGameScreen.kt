@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.novelgame.ai.app.LocalApp
 import com.novelgame.ai.core.model.CharacterSetup
+import com.novelgame.ai.core.model.NarrativeLengths
 import com.novelgame.ai.core.model.WorldPack
 import com.novelgame.ai.ui.components.DarkField
 import com.novelgame.ai.ui.components.GhostButton
@@ -71,6 +72,7 @@ fun NewGameScreen(pack: WorldPack) {
     var pathId by remember { mutableStateOf(creation.paths.firstOrNull()?.id ?: "") }
     var note by remember { mutableStateOf("") }
     var providerId by remember { mutableStateOf(app.settings.activeProviderId) }
+    var narrativeLength by remember { mutableStateOf(app.settings.defaultNarrativeLength) }
     var talents by remember { mutableStateOf(setOf<String>()) }
     var attrs by remember {
         mutableStateOf(
@@ -211,6 +213,31 @@ fun NewGameScreen(pack: WorldPack) {
                     "默认服务商：${app.settings.active()?.name ?: "未配置"} · 可在「设置 · AI 服务」修改默认。",
                     p,
                 )
+            }
+
+            NeonPanel(p, title = "叙事长度", subtitle = "本存档固定", accent = p.purple) {
+                Text(
+                    "决定 AI 每回合写多少剧情。长度写入存档并进入系统提示词；开局后可在游戏菜单中修改，但会重建提示词缓存。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.muted,
+                )
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    NarrativeLengths.all.forEach { spec ->
+                        Pill(
+                            "${spec.label} · ≤${spec.maxChars}字",
+                            p.purple,
+                            p,
+                            filled = spec.id == narrativeLength,
+                            onClick = { narrativeLength = spec.id },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                HintText(NarrativeLengths.of(narrativeLength).hint, p)
             }
 
             if (creation.origins.isNotEmpty()) {
@@ -378,6 +405,7 @@ fun NewGameScreen(pack: WorldPack) {
                         note = note,
                     ),
                     providerId = providerId,
+                    narrativeLength = narrativeLength,
                 )
             }
         }
