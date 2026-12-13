@@ -50,6 +50,7 @@ import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -102,6 +103,7 @@ import com.novelgame.ai.ui.components.Modal
 import com.novelgame.ai.ui.components.NeonPanel
 import com.novelgame.ai.ui.components.Pill
 import com.novelgame.ai.ui.components.PrimaryButton
+import com.novelgame.ai.ui.components.ProviderPicker
 import com.novelgame.ai.ui.components.SectionLabel
 import com.novelgame.ai.ui.components.StatBar
 import com.novelgame.ai.ui.theme.LocalAppFont
@@ -111,7 +113,7 @@ import com.novelgame.ai.ui.theme.parseColor
 import com.novelgame.ai.ui.theme.palette
 import kotlinx.coroutines.launch
 
-private enum class GameModal { Status, Quests, Inventory, Relations, Map, Saves, Help, Menu }
+private enum class GameModal { Status, Quests, Inventory, Relations, Map, Saves, Ai, Help, Menu }
 
 @Composable
 fun GameScreen() {
@@ -1207,11 +1209,32 @@ private fun GameModalHost(
         GameModal.Saves -> Modal("存档", p, onClose) {
             SavesContent(session, p, onClose)
         }
+        GameModal.Ai -> ProviderPicker(
+            p = p,
+            providers = app.settings.providers,
+            currentProviderId = session.save.providerId,
+            defaultProviderId = app.settings.activeProviderId,
+            hasTurns = session.save.turns.isNotEmpty(),
+            onClose = onClose,
+            onPick = { id ->
+                onClose()
+                app.scope.launch {
+                    session.switchProvider(id)
+                    app.refreshSaves()
+                }
+            },
+        )
         GameModal.Menu -> Modal("菜单", p, onClose, accent = p.accentBright) {
             MenuRow("状态与关系", "查看当前数值、异常与好感", Icons.Outlined.Person, p) { onSwitch(GameModal.Status) }
             MenuRow("任务", "进行中、已完成与失败的任务", Icons.Outlined.Checklist, p) { onSwitch(GameModal.Quests) }
             MenuRow("背包", "查看物品", Icons.Outlined.Inventory2, p) { onSwitch(GameModal.Inventory) }
             MenuRow("存档 / 读档", "本地保存，或读取其他存档", Icons.Outlined.Save, p) { onSwitch(GameModal.Saves) }
+            MenuRow(
+                "AI 服务商",
+                "${session.activeProvider()?.name ?: "未配置"} · 中途更换可能导致缓存失效",
+                Icons.Outlined.SmartToy,
+                p,
+            ) { onSwitch(GameModal.Ai) }
             MenuRow("地图", "查看已探索地点与危险等级", Icons.Outlined.Map, p) { onSwitch(GameModal.Map) }
             MenuRow("设置", "AI、外观、日志与同步", Icons.Outlined.Settings, p) { app.navigate(Screen.Settings) }
             MenuRow("帮助", "玩法与省流原理", Icons.AutoMirrored.Outlined.HelpOutline, p) { onSwitch(GameModal.Help) }

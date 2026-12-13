@@ -33,6 +33,15 @@ Wasm build needs Binaryen; root build.gradle.kts points its download at `ghfast.
 - **Token economy:** keep `rules` short; put detailed lore in keyword-triggered `lore`.
   Context is last N turns + summary + memories. Character creation/opening are local.
 - **World packs are data.** New genres should not require client code changes.
+- **Sealed packs stay ciphertext.** `PackSeal` (ChaCha20 + HMAC-SHA256) encrypts exported
+  packs; repository, cloud sync and full-data export must keep the raw envelope, never
+  re-serialize a decrypted pack to disk or cloud. Decrypt in memory only and mark
+  `WorldPack.sealed` so edit/plaintext export paths are blocked. This is client-side
+  obfuscation, not DRM; document that limitation.
+- **AI provider selection is per save.** `SaveGame.providerId` overrides
+  `AppSettings.activeProviderId`; blank follows the default. Changing it mid-save must
+  warn about lost prefix cache and higher uncached input cost. Provider configs are listed
+  one by one and edited on a detail page, not expanded all at once.
 - **Token accounting is per-turn and cumulative.** Keep provider cache parsing in the AI
   clients (`cachedTokens`, `cacheInputTokens`); store both on `GameTurn` and aggregate into
   `SaveGame.usage`. Never estimate cache hits when the provider omits them.
@@ -52,7 +61,7 @@ Wasm build needs Binaryen; root build.gradle.kts points its download at `ghfast.
 - **Density and font scale share LocalDensity.** `RealmTheme` scales dp with `uiScale`
   and sp with `fontSize`; don't reintroduce fixed typography scaling.
 - **Version comes from BuildInfo.kt.** Format `major.minor.patch(YYYYMMDDNN)`, e.g.
-  `0.6.0(2026121302)`. Keep Android versionName/versionCode, desktop packageVersion,
+  `0.7.0(2026121303)`. Keep Android versionName/versionCode, desktop packageVersion,
   logs, About and `release/Xujie-<version>-<build>-*` artifact names in sync.
 - **Quests, NPC runtime state, timeline and place discovery live in GameState.** AI only
   sends deltas via q/k/z; GameEngine merges, caps and persists. Never let the AI rewrite
@@ -96,9 +105,10 @@ commonTest:       parser/engine/crypto/pack tests
 
 ## Testing / verification
 
-- `desktopTest` (32 tests) covers parser, engine clamps/death/items, quests/NPCs/places/
+- `desktopTest` (35 tests) covers parser, engine clamps/death/items, quests/NPCs/places/
   timeline, SHA-256 vectors, pack validity, WebDAV auto-MKCOL, OkHttp MKCOL/SSE,
-  settings-sync and logging redaction, update selection, and cache-usage parsing.
+  settings-sync and logging redaction, update selection, cache-usage parsing, and sealed-pack
+  round-trip/tamper rejection.
 - Web needs a local HTTP server with `.wasm` MIME; CORS is required for AI APIs.
 - Chinese fonts are Noto Sans SC and Noto Serif SC subsets in `composeResources/font/`;
   keep the OFL license files.

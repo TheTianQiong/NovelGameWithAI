@@ -373,8 +373,12 @@ private fun WorldPackCard(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            GhostButton("编辑", base, icon = Icons.Outlined.Edit) {
-                                app.navigate(Screen.PackEditor(pack, app.packJson(pack)))
+                            if (pack.sealed) {
+                                Pill("加密", p.gold, base)
+                            } else {
+                                GhostButton("编辑", base, icon = Icons.Outlined.Edit) {
+                                    app.navigate(Screen.PackEditor(pack, app.packJson(pack)))
+                                }
                             }
                             PrimaryButton("新游戏", base, icon = Icons.Outlined.PlayArrow, onClick = onNewGame)
                         }
@@ -433,8 +437,12 @@ private fun WorldPackCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        GhostButton("编辑", base, icon = Icons.Outlined.Edit) {
-                            app.navigate(Screen.PackEditor(pack, app.packJson(pack)))
+                        if (pack.sealed) {
+                            Pill("加密", p.gold, base)
+                        } else {
+                            GhostButton("编辑", base, icon = Icons.Outlined.Edit) {
+                                app.navigate(Screen.PackEditor(pack, app.packJson(pack)))
+                            }
                         }
                         PrimaryButton("新游戏", base, icon = Icons.Outlined.PlayArrow, onClick = onNewGame)
                     }

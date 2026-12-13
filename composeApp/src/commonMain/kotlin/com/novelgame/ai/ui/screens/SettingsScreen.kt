@@ -36,18 +36,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Cached
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SystemUpdateAlt
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -69,14 +76,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novelgame.ai.app.AppLog
 import com.novelgame.ai.app.LocalApp
+import com.novelgame.ai.core.model.ChartSeries
 import com.novelgame.ai.core.model.CloudSettings
 import com.novelgame.ai.core.model.ProviderConfig
 import com.novelgame.ai.core.model.S3Config
+import com.novelgame.ai.core.model.SaveGame
+import com.novelgame.ai.core.model.SaveMeta
 import com.novelgame.ai.core.model.Terms
+import com.novelgame.ai.core.model.TurnChart
+import com.novelgame.ai.core.model.Usage
 import com.novelgame.ai.core.model.WebDavConfig
 import com.novelgame.ai.core.util.PlatformBackHandler
 import com.novelgame.ai.core.util.formatDate
 import com.novelgame.ai.core.util.newId
+import com.novelgame.ai.ui.components.ChartBody
 import com.novelgame.ai.ui.components.DarkField
 import com.novelgame.ai.ui.components.GhostButton
 import com.novelgame.ai.ui.components.HintText
@@ -85,6 +98,7 @@ import com.novelgame.ai.ui.components.Modal
 import com.novelgame.ai.ui.components.NeonPanel
 import com.novelgame.ai.ui.components.Pill
 import com.novelgame.ai.ui.components.PrimaryButton
+import com.novelgame.ai.ui.components.ProviderPicker
 import com.novelgame.ai.ui.components.SectionLabel
 import com.novelgame.ai.ui.components.SettingSlider
 import com.novelgame.ai.ui.components.SettingSwitch
@@ -96,7 +110,9 @@ import com.novelgame.ai.ui.theme.ThemeStyles
 import kotlinx.coroutines.launch
 
 private enum class SettingsTab(val label: String, val hint: String) {
-    Ai("AI 服务", "服务商、密钥、模型与连接测试"),
+    Ai("AI 服务", "服务商列表、密钥、模型与连接测试"),
+    Saves("存档", "查看、继续、更换 AI 与管理本地存档"),
+    Stats("Token 统计", "全部存档的消耗、缓存命中与图表"),
     Appearance("外观", "明暗模式、界面风格、字体、字号与密度"),
     Context("上下文", "携带回合、剧情压缩与已读剧情浏览方式"),
     Data("数据", "导入导出、本地统计与清空数据"),
@@ -111,9 +127,14 @@ fun SettingsScreen() {
     val app = LocalApp.current
     val p = LocalPalette.current
     var active by remember { mutableStateOf<SettingsTab?>(null) }
+    var savePicker by remember { mutableStateOf<SaveMeta?>(null) }
+    var dataExportText by remember { mutableStateOf<String?>(null) }
+    var dataImportOpen by remember { mutableStateOf(false) }
+    var showTerms by remember { mutableStateOf(false) }
 
     PlatformBackHandler(enabled = active != null) { active = null }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -201,19 +222,62 @@ fun SettingsScreen() {
                     ) {
                         when (tab) {
                             SettingsTab.Ai -> AiTab(p)
+                            SettingsTab.Saves -> SavesSettingsTab(p) { savePicker = it }
+                            SettingsTab.Stats -> StatsTab(p)
                             SettingsTab.Appearance -> AppearanceTab(p)
                             SettingsTab.Context -> ContextTab(p)
-                            SettingsTab.Data -> DataTab(p)
+                            SettingsTab.Data -> DataTab(
+                                p = p,
+                                onExport = { dataExportText = it },
+                                onImport = { dataImportOpen = true },
+                            )
                             SettingsTab.Cloud -> CloudTab(p)
                             SettingsTab.Update -> UpdateTab(p)
                             SettingsTab.Logs -> LogsTab(p)
-                            SettingsTab.About -> AboutTab(p) { active = SettingsTab.Logs }
+                            SettingsTab.About -> AboutTab(
+                                p = p,
+                                openLogs = { active = SettingsTab.Logs },
+                                onShowTerms = { showTerms = true },
+                            )
                         }
                         Spacer(Modifier.height(18.dp))
                     }
                 }
             }
         }
+    }
+
+    savePicker?.let { meta ->
+        ProviderPicker(
+            p = p,
+            providers = app.settings.providers,
+            currentProviderId = meta.providerId,
+            defaultProviderId = app.settings.activeProviderId,
+            hasTurns = meta.turnCount > 0,
+            onClose = { savePicker = null },
+            onPick = { id ->
+                savePicker = null
+                app.changeSaveProvider(meta.id, id)
+            },
+        )
+    }
+
+    dataExportText?.let { text ->
+        ExportDataModal(text, p) { dataExportText = null }
+    }
+    if (dataImportOpen) {
+        ImportDataModal(p) { dataImportOpen = false }
+    }
+    if (showTerms) {
+        Modal("使用条款 · v${Terms.VERSION}", p, { showTerms = false }) {
+            Text(
+                Terms.TEXT,
+                style = MaterialTheme.typography.bodySmall,
+                color = p.text,
+                lineHeight = MaterialTheme.typography.bodyMedium.lineHeight,
+            )
+        }
+    }
     }
 }
 
@@ -231,6 +295,8 @@ private fun SettingsEntry(tab: SettingsTab, p: Palette, onClick: () -> Unit) {
     ) {
         val icon = when (tab) {
             SettingsTab.Ai -> Icons.Outlined.SmartToy
+            SettingsTab.Saves -> Icons.Outlined.Save
+            SettingsTab.Stats -> Icons.Outlined.BarChart
             SettingsTab.Appearance -> Icons.Outlined.Palette
             SettingsTab.Context -> Icons.Outlined.Tune
             SettingsTab.Data -> Icons.Outlined.Storage
@@ -262,55 +328,64 @@ private fun SettingsEntry(tab: SettingsTab, p: Palette, onClick: () -> Unit) {
 private fun AiTab(p: Palette) {
     val app = LocalApp.current
     val settings = app.settings
-    var selectedId by remember { mutableStateOf(settings.activeProviderId) }
+    var editingId by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf<ProviderConfig?>(null) }
     var showKey by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(selectedId, settings.providers) {
-        val current = settings.providers.firstOrNull { it.id == selectedId }
-        if (current != null && (draft == null || draft?.id != current.id)) {
-            draft = current
+    LaunchedEffect(editingId, settings.providers) {
+        if (editingId == null) {
+            draft = null
+        } else {
+            val current = settings.providers.firstOrNull { it.id == editingId }
+            if (current != null && (draft == null || draft?.id != current.id)) draft = current
         }
     }
 
-    fun select(provider: ProviderConfig) {
-        val current = draft
-        val providers = if (current != null) {
-            app.settings.providers.map { if (it.id == current.id) current else it }
-        } else app.settings.providers
-        selectedId = provider.id
-        draft = providers.firstOrNull { it.id == provider.id } ?: provider
-        testResult = null
-        app.saveSettings(app.settings.copy(providers = providers, activeProviderId = provider.id))
-    }
-
-    NeonPanel(p, title = "AI 服务商", subtitle = "只保存在本机", accent = p.accentBright) {
-        Text(
-            "选择预设后填入 API Key 即可。所有 OpenAI 兼容服务（DeepSeek、Kimi、智谱、硅基流动、OpenRouter、Ollama、LM Studio、自建代理）都可用。",
-            style = MaterialTheme.typography.bodySmall,
-            color = p.muted,
+    fun mergeProvider(provider: ProviderConfig, makeDefault: Boolean = false) {
+        val list = app.settings.providers.map { if (it.id == provider.id) provider else it }
+            .let { if (it.none { item -> item.id == provider.id }) it + provider else it }
+        app.saveSettings(
+            app.settings.copy(
+                providers = list,
+                activeProviderId = if (makeDefault) provider.id else app.settings.activeProviderId,
+            )
         )
-        Spacer(Modifier.height(10.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+    }
+
+    fun commitDraft() {
+        draft?.let { mergeProvider(it) }
+    }
+
+    if (editingId == null) {
+        NeonPanel(p, title = "AI 服务商", subtitle = "点击进入设置", accent = p.accentBright) {
+            Text(
+                "每个服务商单独保存地址、密钥与模型。点开任意一项进入详情；星标可设为新存档的默认服务商。" +
+                    "存档也可以各自选择 AI，见「设置 · 存档」或游戏菜单。",
+                style = MaterialTheme.typography.bodySmall,
+                color = p.muted,
+            )
+            Spacer(Modifier.height(10.dp))
             settings.providers.forEach { provider ->
-                val configured = provider.apiKey.isNotBlank() || provider.baseUrl.contains("localhost")
-                val label = if (configured) "${provider.name} ·" else provider.name
-                Pill(
-                    label,
-                    if (provider.id == selectedId) p.accentBright else p.accent,
-                    p,
-                    filled = provider.id == selectedId,
-                    onClick = { select(provider) },
+                ProviderListRow(
+                    p = p,
+                    provider = provider,
+                    isDefault = provider.id == settings.activeProviderId,
+                    onOpen = {
+                        editingId = provider.id
+                        draft = provider
+                        testResult = null
+                        showKey = false
+                    },
+                    onDefault = {
+                        mergeProvider(provider, makeDefault = true)
+                        app.notify("已将「${provider.name}」设为默认服务商")
+                    },
                 )
+                Spacer(Modifier.height(7.dp))
             }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(2.dp))
             GhostButton("＋ 新增配置", p) {
                 val np = ProviderConfig(
                     id = newId("p_"),
@@ -318,30 +393,42 @@ private fun AiTab(p: Palette) {
                     baseUrl = "https://",
                     model = "",
                 )
-                app.saveSettings(
-                    app.settings.copy(
-                        providers = app.settings.providers + np,
-                        activeProviderId = np.id,
-                    )
-                )
-                selectedId = np.id
+                val list = app.settings.providers + np
+                app.saveSettings(app.settings.copy(providers = list))
+                editingId = np.id
                 draft = np
                 testResult = null
             }
         }
-    }
 
-    AiTutorialPanel(p)
+        AiTutorialPanel(p)
+        return
+    }
 
     val d = draft
     if (d == null) {
         NeonPanel(p, title = "未选择服务商", accent = p.danger) {
-            HintText("请选择或新增一个服务商。", p)
+            HintText("请返回列表重新选择一个服务商。", p)
+            Spacer(Modifier.height(8.dp))
+            GhostButton("返回服务商列表", p) { editingId = null }
         }
         return
     }
 
-    NeonPanel(p, title = "编辑：${d.name}", accent = p.accent) {
+    val isDefault = d.id == settings.activeProviderId
+
+    NeonPanel(
+        p,
+        title = "编辑：${d.name}",
+        subtitle = if (isDefault) "默认服务商" else "存档可单独选用",
+        accent = p.accent,
+    ) {
+        GhostButton("← 返回服务商列表", p) {
+            commitDraft()
+            editingId = null
+            testResult = null
+        }
+        Spacer(Modifier.height(6.dp))
         DarkField(d.name, { draft = d.copy(name = it) }, "显示名称", p)
         Spacer(Modifier.height(8.dp))
         SectionLabel("接口类型", p)
@@ -434,18 +521,23 @@ private fun AiTab(p: Palette) {
             "服务商层开关；实际显示方式以「上下文 · 输出方式」为准",
         )
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             PrimaryButton("保存配置", p) {
-                val next = app.settings.providers.map { if (it.id == d.id) d else it }
-                    .let { list -> if (list.none { it.id == d.id }) list + d else list }
-                app.saveSettings(app.settings.copy(providers = next, activeProviderId = d.id))
+                mergeProvider(d)
                 testResult = "已保存"
             }
+            if (!isDefault) {
+                PrimaryButton("设为默认", p, icon = Icons.Outlined.Star) {
+                    mergeProvider(d, makeDefault = true)
+                    testResult = "已设为默认服务商"
+                    app.notify("已将「${d.name}」设为默认服务商")
+                }
+            }
             PrimaryButton(if (testing) "测试中…" else "测试连接", p, enabled = !testing) {
-                // 测试前先落盘，避免填好 Key 后忘记保存
-                val next = app.settings.providers.map { if (it.id == d.id) d else it }
-                    .let { list -> if (list.none { it.id == d.id }) list + d else list }
-                app.saveSettings(app.settings.copy(providers = next, activeProviderId = d.id))
+                mergeProvider(d)
                 testing = true
                 testResult = null
                 app.scope.launch {
@@ -457,10 +549,15 @@ private fun AiTab(p: Palette) {
             if (app.settings.providers.size > 1) {
                 GhostButton("删除此配置", p) {
                     val remaining = app.settings.providers.filter { it.id != d.id }
-                    val nextActive = remaining.firstOrNull()?.id ?: "deepseek"
+                    val nextActive = if (app.settings.activeProviderId == d.id) {
+                        remaining.firstOrNull()?.id ?: "deepseek"
+                    } else {
+                        app.settings.activeProviderId
+                    }
                     app.saveSettings(app.settings.copy(providers = remaining, activeProviderId = nextActive))
-                    selectedId = nextActive
-                    draft = remaining.firstOrNull()
+                    editingId = null
+                    draft = null
+                    testResult = null
                     app.notify("已删除配置")
                 }
             }
@@ -480,12 +577,84 @@ private fun AiTab(p: Palette) {
             "· 国内直连：DeepSeek、Kimi、智谱、硅基流动通常可用；OpenAI、Anthropic、Gemini 可能需要镜像或代理地址。\n" +
                 "· Ollama / LM Studio 使用 http://localhost:11434/v1 与 http://localhost:1234/v1。\n" +
                 "· 网页端受浏览器 CORS 限制；若服务商不允许跨域，请填写自建反向代理地址。\n" +
-                "· 提示词前缀固定，多数服务商会自动命中上下文缓存，进一步降低费用。",
+                "· 提示词前缀固定，多数服务商会自动命中上下文缓存，进一步降低费用。\n" +
+                "· 在已有存档中更换服务商时，新服务商需要重新建立前缀缓存，短期内可能更贵。",
             style = MaterialTheme.typography.bodySmall,
             color = p.muted,
         )
     }
 }
+
+@Composable
+private fun ProviderListRow(
+    p: Palette,
+    provider: ProviderConfig,
+    isDefault: Boolean,
+    onOpen: () -> Unit,
+    onDefault: () -> Unit,
+) {
+    val configured = provider.apiKey.isNotBlank() ||
+        provider.baseUrl.contains("localhost") ||
+        provider.baseUrl.contains("127.0.0.1")
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(9.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(p.panelAlt.copy(alpha = 0.55f))
+            .border(1.dp, p.border, shape)
+            .clickable { onOpen() }
+            .padding(horizontal = 9.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                .background(p.accent.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.SmartToy, contentDescription = null, tint = p.accentBright, modifier = Modifier.size(17.dp))
+        }
+        Spacer(Modifier.width(9.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    provider.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (isDefault) {
+                    Spacer(Modifier.width(5.dp))
+                    Pill("默认", p.green, p)
+                }
+            }
+            Text(
+                "${providerKindLabel(provider.kind)} · ${provider.model.ifBlank { "未填写模型" }}" +
+                    if (configured) "" else " · 未配置 Key",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (configured) p.muted else p.gold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (!isDefault) {
+            IconAction(Icons.Outlined.StarBorder, "设为默认 ${provider.name}", p, tint = p.gold, onClick = onDefault)
+        } else {
+            Icon(Icons.Outlined.Star, contentDescription = "默认服务商", tint = p.green, modifier = Modifier.size(18.dp))
+        }
+        Text("›", style = MaterialTheme.typography.titleLarge, color = p.accentBright)
+    }
+}
+
+private fun providerKindLabel(kind: String): String = when (kind) {
+    "anthropic" -> "Anthropic"
+    "gemini" -> "Gemini"
+    else -> "OpenAI 兼容"
+}
+
 
 private data class ProviderLink(val id: String, val label: String, val url: String)
 
@@ -542,6 +711,291 @@ private fun AiTutorialPanel(p: Palette) {
             "国内网络建议优先 DeepSeek / Kimi / 智谱 / 硅基流动；OpenAI / Claude / Gemini 可能需要镜像或代理。网页端还受 CORS 限制。",
             p,
         )
+    }
+}
+
+@Composable
+private fun SavesSettingsTab(p: Palette, onChangeProvider: (SaveMeta) -> Unit) {
+    val app = LocalApp.current
+    var pendingDelete by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) { app.refreshSaves() }
+
+    NeonPanel(
+        p,
+        title = "本地存档",
+        subtitle = "${app.saves.size} 个",
+        accent = p.accentBright,
+    ) {
+        Text(
+            "这里集中管理所有存档：继续游戏、为某个存档单独选择 AI，或删除存档。每个存档可以固定使用一个服务商，也可以在游戏菜单中随时更换。",
+            style = MaterialTheme.typography.bodySmall,
+            color = p.muted,
+        )
+        Spacer(Modifier.height(6.dp))
+        HintText("存档只保存在本机；可在「云同步」中备份到自己的 WebDAV / S3。", p)
+    }
+
+    if (app.saves.isEmpty()) {
+        NeonPanel(p, title = "还没有存档", accent = p.gold) {
+            HintText("回到书库，选择一个世界包开始新游戏。", p)
+        }
+        return
+    }
+
+    app.saves.forEach { meta ->
+        val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(p.panelAlt.copy(alpha = 0.55f))
+                .border(1.dp, p.border, shape)
+                .padding(11.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        meta.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "${meta.packName} · ${meta.turnCount} 回合 · ${formatDate(meta.updatedAt)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.muted,
+                    )
+                }
+                if (meta.finished) Pill("已完结", p.danger, p)
+            }
+            Spacer(Modifier.height(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Pill(app.providerLabel(meta.providerId), p.accentBright, p)
+                Pill("${formatTokens(meta.totalTokens)} tok", p.blue, p)
+                val rate = if (meta.cacheInputTokens > 0) {
+                    ((meta.cachedTokens * 100) / meta.cacheInputTokens).toInt().coerceIn(0, 100)
+                } else null
+                Pill("缓存 ${rate?.let { "$it%" } ?: "—"}", p.green, p)
+            }
+            Spacer(Modifier.height(8.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PrimaryButton("继续", p) { app.openGame(meta.id) }
+                GhostButton("更换 AI", p, icon = Icons.Outlined.SmartToy) { onChangeProvider(meta) }
+                GhostButton("删除", p) { pendingDelete = meta.id }
+            }
+            if (pendingDelete == meta.id) {
+                Spacer(Modifier.height(8.dp))
+                com.novelgame.ai.ui.components.ConfirmRow(
+                    palette = p,
+                    message = "删除存档「${meta.title}」？此操作不可撤销。",
+                    confirmText = "确认删除",
+                    onConfirm = {
+                        pendingDelete = null
+                        app.deleteSave(meta.id)
+                    },
+                    onCancel = { pendingDelete = null },
+                )
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+    }
+}
+
+@Composable
+private fun StatsTab(p: Palette) {
+    val app = LocalApp.current
+    var saves by remember { mutableStateOf<List<SaveGame>>(emptyList()) }
+    var loaded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(app.saves) {
+        saves = app.repo.allSaves().sortedByDescending { it.updatedAt }
+        loaded = true
+    }
+
+    val usage = Usage(
+        promptTokens = saves.sumOf { it.usage.promptTokens },
+        completionTokens = saves.sumOf { it.usage.completionTokens },
+        calls = saves.sumOf { it.usage.calls },
+        savedEstimate = saves.sumOf { it.usage.savedEstimate },
+        cachedTokens = saves.sumOf { it.usage.cachedTokens },
+        cacheInputTokens = saves.sumOf { it.usage.cacheInputTokens },
+    )
+    val turns = saves.sumOf { it.turns.size }
+
+    NeonPanel(
+        p,
+        title = "Token 总览",
+        subtitle = "${saves.size} 个存档",
+        accent = p.accentBright,
+    ) {
+        Text(
+            "汇总本应用内全部本地存档的 Token 账本。缓存数据来自服务商返回的 usage；服务商不上报时显示“—”。",
+            style = MaterialTheme.typography.bodySmall,
+            color = p.muted,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TokenMetric("总 Token", formatTokens(usage.totalTokens), Icons.Outlined.Memory, p.accentBright, p, Modifier.weight(1f))
+            TokenMetric("缓存命中率", usage.cacheRate?.let { "$it%" } ?: "—", Icons.Outlined.Cached, p.green, p, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TokenMetric("输入", formatTokens(usage.promptTokens), Icons.Outlined.Upload, p.blue, p, Modifier.weight(1f))
+            TokenMetric("输出", formatTokens(usage.completionTokens), Icons.Outlined.Download, p.gold, p, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TokenMetric("回合", turns.toString(), Icons.Outlined.BarChart, p.purple, p, Modifier.weight(1f))
+            TokenMetric("调用", "${usage.calls} 次", Icons.Outlined.SmartToy, p.accent, p, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        HintText("估算节省 ${formatTokens(usage.savedEstimate)} Token（按每回合 650 Token 的保守估计，仅用于对比，不代表账单）。", p)
+    }
+
+    if (!loaded) {
+        NeonPanel(p, title = "正在统计", accent = p.accent) { HintText("读取本地存档…", p) }
+        return
+    }
+    if (saves.isEmpty()) {
+        NeonPanel(p, title = "暂无数据", accent = p.gold) {
+            HintText("玩一局之后，这里会显示全部存档的 Token 消耗与缓存情况。", p)
+        }
+        return
+    }
+
+    NeonPanel(
+        p,
+        title = "各存档 Token 构成",
+        subtitle = "输入 / 输出",
+        accent = p.blue,
+    ) {
+        ChartBody(
+            TurnChart(
+                kind = "bar",
+                title = "各存档 Token",
+                categories = saves.map { it.title.take(6).ifBlank { "未命名" } },
+                series = listOf(
+                    ChartSeries("输入", saves.map { it.usage.promptTokens.toDouble() }),
+                    ChartSeries("输出", saves.map { it.usage.completionTokens.toDouble() }),
+                ),
+                unit = "tok",
+                stacked = true,
+            ),
+            p,
+            compact = saves.size > 5,
+        )
+        Spacer(Modifier.height(6.dp))
+        HintText("堆叠高度为输入 + 输出总量；每个存档的详细数据见下方列表。", p)
+    }
+
+    NeonPanel(p, title = "缓存构成", subtitle = "可缓存输入 Token", accent = p.green) {
+        if (usage.cacheInputTokens > 0) {
+            val missed = (usage.cacheInputTokens - usage.cachedTokens).coerceAtLeast(0)
+            ChartBody(
+                TurnChart(
+                    kind = "pie",
+                    title = "缓存命中 / 未命中",
+                    categories = listOf("缓存命中", "未命中"),
+                    series = listOf(
+                        ChartSeries("Token", listOf(usage.cachedTokens.toDouble(), missed.toDouble()))
+                    ),
+                    unit = "tok",
+                ),
+                p,
+                compact = true,
+            )
+            Spacer(Modifier.height(6.dp))
+            HintText("命中 ${formatTokens(usage.cachedTokens)} / 可缓存 ${formatTokens(usage.cacheInputTokens)} Token。", p)
+        } else {
+            HintText("当前服务商没有返回缓存字段，或尚未发生可缓存输入。", p)
+        }
+    }
+
+    NeonPanel(p, title = "存档明细", subtitle = "按最近更新", accent = p.accent) {
+        saves.forEach { save ->
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 3.dp)
+                    .clip(shape)
+                    .background(p.panelAlt.copy(alpha = 0.5f))
+                    .clickable { app.openGame(save.id) }
+                    .padding(horizontal = 9.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        save.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        "${app.providerLabel(save.providerId)} · ${save.turns.size} 回合 · ${save.usage.calls} 次调用",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        "${formatTokens(save.usage.totalTokens)} tok",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = p.accentBright,
+                    )
+                    Text(
+                        "缓存 ${save.usage.cacheRate?.let { "$it%" } ?: "—"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.muted,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        HintText("点击任意存档可直接继续游戏。", p)
+    }
+}
+
+@Composable
+private fun TokenMetric(
+    label: String,
+    value: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: androidx.compose.ui.graphics.Color,
+    p: Palette,
+    modifier: Modifier = Modifier,
+) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(9.dp)
+    Row(
+        modifier
+            .clip(shape)
+            .background(accent.copy(alpha = 0.10f))
+            .border(1.dp, accent.copy(alpha = 0.35f), shape)
+            .padding(horizontal = 9.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(7.dp))
+        Column {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = p.muted)
+            Text(
+                value,
+                style = MaterialTheme.typography.titleMedium,
+                color = p.text,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -773,14 +1227,12 @@ private fun ContextTab(p: Palette) {
 }
 
 @Composable
-private fun DataTab(p: Palette) {
+private fun DataTab(
+    p: Palette,
+    onExport: (String) -> Unit,
+    onImport: () -> Unit,
+) {
     val app = LocalApp.current
-    val clipboard = LocalClipboardManager.current
-    var exportText by remember { mutableStateOf<String?>(null) }
-    var importOpen by remember { mutableStateOf(false) }
-    var importText by remember { mutableStateOf("") }
-    var includeSettings by remember { mutableStateOf(true) }
-    var importMessage by remember { mutableStateOf<String?>(null) }
     var stats by remember { mutableStateOf<String?>(null) }
     var confirmWipe by remember { mutableStateOf(false) }
 
@@ -802,15 +1254,14 @@ private fun DataTab(p: Palette) {
             PrimaryButton("导出全部数据", p) {
                 app.scope.launch {
                     runCatching { app.exportBundleSuspend() }
-                        .onSuccess { exportText = it }
+                        .onSuccess { onExport(it) }
                         .onFailure { app.notify("导出失败：${it.message ?: "未知错误"}") }
                 }
             }
-            GhostButton("导入数据", p) {
-                importMessage = null
-                importOpen = true
-            }
+            GhostButton("导入数据", p, onClick = onImport)
         }
+        Spacer(Modifier.height(6.dp))
+        HintText("整包导出会保留加密世界包的密文，不会把受保护内容还原成明文。", p)
     }
 
     NeonPanel(p, title = "删除本地数据", accent = p.danger) {
@@ -835,84 +1286,94 @@ private fun DataTab(p: Palette) {
             )
         }
     }
+}
 
-    val text = exportText
-    if (text != null) {
-        Modal("导出数据", p, { exportText = null }) {
-            Text(
-                "已生成 ${text.length} 字符的 JSON。包含存档、自定义世界包与 API 配置（含明文密钥），请妥善保管。",
-                style = MaterialTheme.typography.bodySmall,
-                color = p.muted,
-            )
-            Spacer(Modifier.height(8.dp))
-            DarkField(
-                value = text,
-                onValueChange = {},
-                label = "导出内容（可全选复制）",
-                palette = p,
-                singleLine = false,
-                minLines = 10,
-                maxLines = 14,
-                monospace = true,
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrimaryButton("复制到剪贴板", p) {
-                    clipboard.setText(AnnotatedString(text))
-                    app.notify("已复制")
-                }
-            }
-        }
-    }
-
-    if (importOpen) {
-        Modal("导入数据", p, { importOpen = false }) {
-            Text(
-                "粘贴之前从叙界导出的 JSON。导入会合并存档与自定义世界包，可选择是否覆盖当前 API 配置。",
-                style = MaterialTheme.typography.bodySmall,
-                color = p.muted,
-            )
-            Spacer(Modifier.height(8.dp))
-            DarkField(
-                value = importText,
-                onValueChange = { importText = it },
-                label = "粘贴导出数据",
-                palette = p,
-                singleLine = false,
-                minLines = 8,
-                maxLines = 12,
-                monospace = true,
-            )
-            Spacer(Modifier.height(6.dp))
-            SettingSwitch("同时恢复 API 配置", includeSettings, { includeSettings = it }, p)
-            importMessage?.let {
-                Spacer(Modifier.height(6.dp))
-                Text(it, style = MaterialTheme.typography.bodySmall, color = p.gold)
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrimaryButton("开始导入", p, enabled = importText.isNotBlank()) {
-                    app.scope.launch {
-                        runCatching { app.importBundle(importText, includeSettings) }
-                            .onSuccess { res ->
-                                importMessage = buildString {
-                                    append("导入 ${res.packs} 个世界包、${res.saves} 个存档")
-                                    if (res.settings) append("，已恢复 API 配置")
-                                    if (res.errors.isNotEmpty()) append("；${res.errors.take(3).joinToString("；")}")
-                                }
-                                if (res.errors.isEmpty()) app.notify("导入完成")
-                            }
-                            .onFailure { importMessage = "导入失败：${it.message ?: "未知错误"}" }
-                    }
-                }
-                GhostButton("从剪贴板粘贴", p) {
-                    val clip = clipboard.getText()
-                    if (clip != null) importText = clip.text
-                }
+@Composable
+private fun ExportDataModal(text: String, p: Palette, onClose: () -> Unit) {
+    val app = LocalApp.current
+    val clipboard = LocalClipboardManager.current
+    Modal("导出数据", p, onClose) {
+        Text(
+            "已生成 ${text.length} 字符的 JSON。包含存档、自定义世界包与 API 配置（含明文密钥），请妥善保管。",
+            style = MaterialTheme.typography.bodySmall,
+            color = p.muted,
+        )
+        Spacer(Modifier.height(8.dp))
+        DarkField(
+            value = text,
+            onValueChange = {},
+            label = "导出内容（可全选复制）",
+            palette = p,
+            singleLine = false,
+            minLines = 10,
+            maxLines = 14,
+            monospace = true,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton("复制到剪贴板", p) {
+                clipboard.setText(AnnotatedString(text))
+                app.notify("已复制")
             }
         }
     }
 }
+
+@Composable
+private fun ImportDataModal(p: Palette, onClose: () -> Unit) {
+    val app = LocalApp.current
+    val clipboard = LocalClipboardManager.current
+    var importText by remember { mutableStateOf("") }
+    var includeSettings by remember { mutableStateOf(true) }
+    var importMessage by remember { mutableStateOf<String?>(null) }
+
+    Modal("导入数据", p, onClose) {
+        Text(
+            "粘贴之前从叙界导出的 JSON。导入会合并存档、自定义世界包与加密世界包，可选择是否覆盖当前 API 配置。",
+            style = MaterialTheme.typography.bodySmall,
+            color = p.muted,
+        )
+        Spacer(Modifier.height(8.dp))
+        DarkField(
+            value = importText,
+            onValueChange = { importText = it },
+            label = "粘贴导出数据",
+            palette = p,
+            singleLine = false,
+            minLines = 8,
+            maxLines = 12,
+            monospace = true,
+        )
+        Spacer(Modifier.height(6.dp))
+        SettingSwitch("同时恢复 API 配置", includeSettings, { includeSettings = it }, p)
+        importMessage?.let {
+            Spacer(Modifier.height(6.dp))
+            Text(it, style = MaterialTheme.typography.bodySmall, color = p.gold)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton("开始导入", p, enabled = importText.isNotBlank()) {
+                app.scope.launch {
+                    runCatching { app.importBundle(importText, includeSettings) }
+                        .onSuccess { res ->
+                            importMessage = buildString {
+                                append("导入 ${res.packs} 个世界包、${res.saves} 个存档")
+                                if (res.settings) append("，已恢复 API 配置")
+                                if (res.errors.isNotEmpty()) append("；${res.errors.take(3).joinToString("；")}")
+                            }
+                            if (res.errors.isEmpty()) app.notify("导入完成")
+                        }
+                        .onFailure { importMessage = "导入失败：${it.message ?: "未知错误"}" }
+                }
+            }
+            GhostButton("从剪贴板粘贴", p) {
+                val clip = clipboard.getText()
+                if (clip != null) importText = clip.text
+            }
+        }
+    }
+}
+
 
 @Composable
 private fun CloudTab(p: Palette) {
@@ -1313,12 +1774,15 @@ private fun LogsTab(p: Palette) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AboutTab(p: Palette, openLogs: () -> Unit = {}) {
+private fun AboutTab(
+    p: Palette,
+    openLogs: () -> Unit = {},
+    onShowTerms: () -> Unit = {},
+) {
     val app = LocalApp.current
     val clipboard = LocalClipboardManager.current
     var showPrinciples by remember { mutableStateOf(false) }
     var showTech by remember { mutableStateOf(false) }
-    var showTerms by remember { mutableStateOf(false) }
     val github = "https://github.com/TheTianQiong/NovelGameWithAI"
 
     NeonPanel(
@@ -1363,7 +1827,7 @@ private fun AboutTab(p: Palette, openLogs: () -> Unit = {}) {
                 app.openExternalUrl("$github/issues")
             }
             GhostButton("查看使用条款", p, icon = Icons.AutoMirrored.Outlined.MenuBook) {
-                showTerms = true
+                onShowTerms()
             }
             HintText("条款 v${Terms.VERSION}", p)
         }
@@ -1398,6 +1862,7 @@ private fun AboutTab(p: Palette, openLogs: () -> Unit = {}) {
             "Kotlin Multiplatform · Compose Multiplatform 1.8 · kotlinx.serialization · Coroutines\n" +
                 "存储：本地文件（桌面/安卓）/ IndexedDB（网页）\n" +
                 "同步：WebDAV、S3 SigV4（纯 Kotlin SHA-256/HMAC）\n" +
+                "世界包加密：ChaCha20 + HMAC-SHA256（纯 Kotlin）\n" +
                 "AI：OpenAI 兼容 / Anthropic / Gemini，支持流式 SSE\n" +
                 "字体内置：Noto Sans SC / Noto Serif SC 子集（SIL OFL 1.1）\n" +
                 "图表：本地 Skia 绘制，AI 仅返回图表数据\n" +
@@ -1423,17 +1888,6 @@ private fun AboutTab(p: Palette, openLogs: () -> Unit = {}) {
         }
         Spacer(Modifier.height(5.dp))
         HintText("诊断信息自动脱敏，不包含 API Key、Authorization 头或云同步密码。", p)
-    }
-
-    if (showTerms) {
-        Modal("使用条款 · v${Terms.VERSION}", p, { showTerms = false }) {
-            Text(
-                Terms.TEXT,
-                style = MaterialTheme.typography.bodySmall,
-                color = p.text,
-                lineHeight = MaterialTheme.typography.bodyMedium.lineHeight,
-            )
-        }
     }
 }
 

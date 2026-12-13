@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.novelgame.ai.core.BuildInfo
 import com.novelgame.ai.core.ai.AiRouter
+import com.novelgame.ai.core.crypto.PackSeal
 import com.novelgame.ai.core.engine.GameEngine
 import com.novelgame.ai.core.model.AppSettings
 import com.novelgame.ai.core.model.CharacterSetup
@@ -283,6 +284,34 @@ class AppController(val env: AppEnv) {
         }
     }
 
+    /** 存档指定的服务商；未指定时回落到设置中的默认服务商。 */
+    fun providerForSave(save: SaveGame): ProviderConfig? {
+        val id = save.providerId.ifBlank { settings.activeProviderId }
+        return settings.providers.firstOrNull { it.id == id } ?: settings.active()
+    }
+
+    fun providerLabel(id: String): String {
+        if (id.isBlank()) {
+            return "默认 · ${settings.active()?.name ?: "未配置"}"
+        }
+        val name = settings.providers.firstOrNull { it.id == id }?.name ?: id
+        return if (id == settings.activeProviderId) "$name · 默认" else name
+    }
+
+    fun changeSaveProvider(saveId: String, providerId: String) {
+        scope.launch {
+            val current = session
+            if (current?.save?.id == saveId) {
+                current.switchProvider(providerId)
+            } else {
+                val save = repo.loadSave(saveId) ?: return@launch
+                repo.saveGame(save.copy(providerId = providerId, updatedAt = nowMillis()))
+            }
+            refreshSaves()
+            notify("已更换存档的 AI 服务商：${providerLabel(providerId)}")
+        }
+    }
+
     fun openGame(saveId: String) {
         scope.launch {
             globalBusy = true
@@ -306,7 +335,7 @@ class AppController(val env: AppEnv) {
         }
     }
 
-    fun newGame(pack: WorldPack, setup: CharacterSetup) {
+    fun newGame(pack: WorldPack, setup: CharacterSetup, providerId: String = "") {
         scope.launch {
             globalBusy = true
             try {
@@ -318,6 +347,7 @@ class AppController(val env: AppEnv) {
                     packId = pack.id,
                     packName = pack.name,
                     title = title,
+                    providerId = providerId,
                     createdAt = now,
                     updatedAt = now,
                     state = state,
@@ -376,7 +406,15 @@ class AppController(val env: AppEnv) {
     fun importPack(jsonText: String, onResult: (String?) -> Unit = {}) {
         scope.launch {
             val error = runCatching {
-                var pack = AppJson.decodeFromString<WorldPack>(jsonText.trim())
+                val raw = jsonText.trim()
+                if (PackSeal.isSealed(raw)) {
+                    val pack = repo.saveSealedPack(raw)
+                    packs = repo.allPacks()
+                    AppLog.info("pack", "导入加密世界包：${pack.id} · ${pack.name}")
+                    notify("已导入加密世界包「${pack.name}」，仅可游玩，不能查看或编辑")
+                    return@runCatching null
+                }
+                var pack = AppJson.decodeFromString<WorldPack>(raw)
                 if (pack.id.isBlank()) pack = pack.copy(id = newId("pack_"))
                 val validation = pack.validate()
                 if (!validation.ok) {
@@ -414,7 +452,16 @@ class AppController(val env: AppEnv) {
         }
     }
 
-    fun packJson(pack: WorldPack): String = PrettyJson.encodeToString(WorldPack.serializer(), pack)
+    fun packJson(pack: WorldPack): String =
+        if (pack.sealed) "" else PrettyJson.encodeToString(WorldPack.serializer(), pack.copy(sealed = false))
+
+    /** 导出加密包：接收者可导入游玩，但本地只保存密文且不能编辑。 */
+    fun sealedPackJson(pack: WorldPack): String {
+        if (pack.sealed) return ""
+        val text = PackSeal.seal(pack, nowMillis())
+        AppLog.info("pack", "导出加密世界包：${pack.id} · ${pack.name}（${text.length} 字符）")
+        return text
+    }
 
     suspend fun exportBundleSuspend(): String {
         val text = repo.exportBundle()

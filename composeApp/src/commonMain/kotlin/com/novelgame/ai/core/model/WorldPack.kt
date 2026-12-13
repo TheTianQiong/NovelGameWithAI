@@ -1,6 +1,7 @@
 package com.novelgame.ai.core.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /**
  * 世界包（World Pack）：平台的可扩展核心。
@@ -35,6 +36,8 @@ data class WorldPack(
     val endings: List<String> = emptyList(),
     val startingItems: List<String> = emptyList(),
     val statusHint: String = "",
+    /** 加密导入的包只读；不参与序列化，也不会写回明文。 */
+    @Transient val sealed: Boolean = false,
 ) {
     fun stat(key: String): StatDef? = stats.firstOrNull { it.key == key }
     fun attr(key: String): AttrDef? = attributes.firstOrNull { it.key == key }
@@ -246,5 +249,7 @@ data class ExportBundle(
     val exportedAt: Long = 0,
     val settings: AppSettings? = null,
     val packs: List<WorldPack> = emptyList(),
+    /** 加密世界包的原始封装字符串，整包备份时保持密文。 */
+    val sealedPacks: List<String> = emptyList(),
     val saves: List<SaveGame> = emptyList(),
 )

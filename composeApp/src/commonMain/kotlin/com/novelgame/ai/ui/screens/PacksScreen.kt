@@ -60,6 +60,7 @@ fun PacksScreen() {
     var importText by remember { mutableStateOf("") }
     var importError by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<String?>(null) }
+    var exportPack by remember { mutableStateOf<WorldPack?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -94,11 +95,10 @@ fun PacksScreen() {
                 PackRow(
                     pack = pack,
                     p = p,
-                    onEdit = { app.navigate(Screen.PackEditor(pack, app.packJson(pack))) },
-                    onExport = {
-                        clipboard.setText(AnnotatedString(app.packJson(pack)))
-                        app.notify("世界包 JSON 已复制")
+                    onEdit = {
+                        if (!pack.sealed) app.navigate(Screen.PackEditor(pack, app.packJson(pack)))
                     },
+                    onExport = { if (!pack.sealed) exportPack = pack },
                     onDelete = { pendingDelete = pack.id },
                 )
                 if (pendingDelete == pack.id) {
@@ -123,10 +123,48 @@ fun PacksScreen() {
         }
     }
 
+    exportPack?.let { pack ->
+        Modal("导出世界包", p, { exportPack = null }) {
+            Text(
+                "「${pack.name}」可以导出为普通 JSON，或加密后分享。加密包正文在系统文件中只保存密文，名称 / 作者等公开元信息仍可见；导入者可正常游玩，但界面不会提供查看与编辑入口。",
+                style = MaterialTheme.typography.bodySmall,
+                color = p.muted,
+            )
+            Spacer(Modifier.height(10.dp))
+            if (pack.sealed) {
+                Text(
+                    "这是加密导入的受保护世界包，不能重新导出明文。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = p.gold,
+                )
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryButton("复制明文 JSON", p) {
+                        clipboard.setText(AnnotatedString(app.packJson(pack)))
+                        app.notify("世界包 JSON 已复制")
+                        exportPack = null
+                    }
+                    PrimaryButton("加密后复制", p) {
+                        clipboard.setText(AnnotatedString(app.sealedPackJson(pack)))
+                        app.notify("加密世界包已复制，可直接分享")
+                        exportPack = null
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "注意：加密后请自己保留原始 JSON 源文件。导入加密包的应用只能游玩，不能查看、编辑或再次导出明文；" +
+                        "客户端加密用于防止普通用户直接读取和改写，无法抵御专门逆向。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.gold,
+                )
+            }
+        }
+    }
+
     if (importOpen) {
         Modal("导入世界包", p, { importOpen = false }) {
             Text(
-                "粘贴一个世界包 JSON。保存后立即出现在世界包列表，可直接开新游戏。",
+                "粘贴明文世界包 JSON，或作者分享的加密世界包。保存后立即出现在列表，可直接开新游戏；加密包只能游玩，不能查看或编辑。",
                 style = MaterialTheme.typography.bodySmall,
                 color = p.muted,
             )
@@ -213,8 +251,12 @@ private fun PackRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            IconAction(Icons.Outlined.Edit, "编辑 ${pack.name}", p, onClick = onEdit)
-            IconAction(Icons.Outlined.ContentCopy, "导出 ${pack.name} JSON", p, onClick = onExport)
+            if (pack.sealed) {
+                Pill("加密保护", p.gold, p)
+            } else {
+                IconAction(Icons.Outlined.Edit, "编辑 ${pack.name}", p, onClick = onEdit)
+                IconAction(Icons.Outlined.ContentCopy, "导出 ${pack.name} JSON", p, onClick = onExport)
+            }
             IconAction(Icons.Outlined.DeleteOutline, "删除 ${pack.name}", p, tint = p.danger, onClick = onDelete)
         }
         Spacer(Modifier.height(3.dp))

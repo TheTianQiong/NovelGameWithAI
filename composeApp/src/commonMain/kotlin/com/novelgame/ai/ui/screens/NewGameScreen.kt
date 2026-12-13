@@ -70,6 +70,7 @@ fun NewGameScreen(pack: WorldPack) {
     var originId by remember { mutableStateOf(creation.origins.firstOrNull()?.id ?: "") }
     var pathId by remember { mutableStateOf(creation.paths.firstOrNull()?.id ?: "") }
     var note by remember { mutableStateOf("") }
+    var providerId by remember { mutableStateOf(app.settings.activeProviderId) }
     var talents by remember { mutableStateOf(setOf<String>()) }
     var attrs by remember {
         mutableStateOf(
@@ -178,6 +179,38 @@ fun NewGameScreen(pack: WorldPack) {
                         singleLine = false, minLines = 2,
                     )
                 }
+            }
+
+            NeonPanel(p, title = "AI 服务商", subtitle = "此存档固定使用", accent = p.green) {
+                Text(
+                    "选择本存档要使用的 AI。之后可在游戏菜单或「设置 · 存档」中更换；中途更换会失去新服务商的前缀缓存。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.muted,
+                )
+                Spacer(Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    app.settings.providers.forEach { provider ->
+                        val selected = provider.id == providerId
+                        val configured = provider.apiKey.isNotBlank() ||
+                            provider.baseUrl.contains("localhost") ||
+                            provider.baseUrl.contains("127.0.0.1")
+                        Pill(
+                            provider.name + if (configured) "" else " · 未配置",
+                            if (configured) p.accentBright else p.gold,
+                            p,
+                            filled = selected,
+                            onClick = { providerId = provider.id },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                HintText(
+                    "默认服务商：${app.settings.active()?.name ?: "未配置"} · 可在「设置 · AI 服务」修改默认。",
+                    p,
+                )
             }
 
             if (creation.origins.isNotEmpty()) {
@@ -344,6 +377,7 @@ fun NewGameScreen(pack: WorldPack) {
                         attrs = attrs.toMap(),
                         note = note,
                     ),
+                    providerId = providerId,
                 )
             }
         }

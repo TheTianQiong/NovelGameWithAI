@@ -76,6 +76,26 @@ fun PackEditorScreen(initial: WorldPack?, startText: String) {
         }.getOrNull()
     }
 
+    if (initial?.sealed == true) {
+        Column(Modifier.fillMaxSize().padding(16.dp)) {
+            Text(
+                "受保护的世界包",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = p.gold,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "「${initial.name}」是加密导入的世界包，只能游玩，不能在应用内查看、编辑或导出明文。请使用作者保留的原始 JSON 源文件进行修改。",
+                style = MaterialTheme.typography.bodyMedium,
+                color = p.text,
+            )
+            Spacer(Modifier.height(12.dp))
+            GhostButton("返回", p) { app.back() }
+        }
+        return
+    }
+
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),

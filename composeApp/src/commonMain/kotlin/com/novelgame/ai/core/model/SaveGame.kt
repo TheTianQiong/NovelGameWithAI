@@ -47,6 +47,8 @@ data class SaveGame(
     val packId: String,
     val packName: String = "",
     val title: String = "",
+    /** 本存档固定使用的 AI 服务商；空字符串表示跟随设置中的默认服务商。 */
+    val providerId: String = "",
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
     val state: GameState = GameState(),
@@ -68,4 +70,8 @@ data class SaveMeta(
     val updatedAt: Long,
     val turnCount: Int,
     val finished: Boolean,
+    val providerId: String = "",
+    val totalTokens: Long = 0,
+    val cachedTokens: Long = 0,
+    val cacheInputTokens: Long = 0,
 )

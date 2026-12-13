@@ -40,8 +40,8 @@
 
 - `WorldPack`：世界包，包括主题、规则、数值定义、创角素材、NPC、地点、关键词设定、快捷指令、开场。
 - `GameState`：权威状态。`values` 统一存放状态 / 属性 / 资源数值；`maxMods` 存放上限修正；`quests`、`npcs`、`timeline`、`unlockedPlaces` 保存任务、人物、事件与地图进度，全部随存档本地持久化。
-- `SaveGame` / `GameTurn`：存档与回合。每回合保存玩家输入、结构化响应、原始输出、输入 / 输出 / 缓存 Token、结算日志。
-- `AppSettings`：服务商、上下文策略、云同步配置，外观（模式 / 样式 / 字体 / 字号 / 界面密度）与阅读方式（纵向 / 横向）。
+- `SaveGame` / `GameTurn`：存档与回合。存档的 `providerId` 固定该局使用的服务商，空值跟随默认；每回合保存玩家输入、结构化响应、原始输出、输入 / 输出 / 缓存 Token、结算日志。
+- `AppSettings`：服务商列表与默认服务商、上下文策略、云同步配置，外观（模式 / 样式 / 字体 / 字号 / 界面密度）与阅读方式（纵向 / 横向）。
 - `TurnResponse`：解析后的 AI 回合结构。
 
 ### `core/engine`
@@ -64,6 +64,8 @@ AI 永远拿不到“直接改写完整状态”的权限，只能给变化量�
 
 系统提示词在一次存档中保持不变，动态状态放在**最后一条用户消息**，从而让前面的长前缀更容易命中服务商缓存。历史同时包含玩家行动与 AI JSON；新开局可用极短请求预热前缀。Anthropic system 块与最近一条 assistant 消息带 `cache_control`，任务/NPC/时间线均设上限。
 
+服务商按 `SaveGame.providerId` 解析，空值回落到 `AppSettings.activeProviderId`。更换服务商不会清空历史或状态，但新服务商没有已建立的前缀缓存；UI 在已有回合时必须先提示未缓存输入 Token 与费用上升的风险。
+
 ### `core/storage`
 
 `LocalStore` 是路径式键值接口：
@@ -72,6 +74,8 @@ AI 永远拿不到“直接改写完整状态”的权限，只能给变化量�
 - Web：`IdbStore`，IndexedDB 数据库 `novelgame`，object store `kv`。
 
 `GameRepository` 在其上实现设置、世界包、存档的读写与导入导出。
+
+加密世界包由 `core/crypto/PackSeal` 处理：ChaCha20 加密正文，HMAC-SHA256 校验，封装中保留 id / 名称 / 作者等公开元信息。磁盘、云同步与整包导出保存原始密文封装，只在内存中解密并标记 `WorldPack.sealed`，因此加密导入的包没有编辑与明文导出入口。它用于防止普通用户直接读取或改写源文件，不等同于不可逆的 DRM。
 
 路径：
 
@@ -95,7 +99,7 @@ saves/<saveId>.json
 - `RealmTheme`：由世界包配色生成 Material3 主题；纯 Skia 绘制背景网格与光晕。
 - `ThemePresets`：`world / neon / jade / paper / minimal` 五种样式，各自提供深色与浅色变体；与 `system / light / dark` 模式组合解析。
 - 字体与密度：`LocalDensity` 同时承载字号（13–22sp）与界面密度（75%–110%），因此显式 sp、按钮、间距、卡片一起缩放；`LocalAppFont` 在无衬线、衬线、系统字体间切换。
-- 屏幕：书库、创角、游戏、设置、世界包管理、JSON 编辑器、存档。设置首页为竖向分类列表，点击进入详情；`AnimatedContent` 负责进入/退出转场，可由设置关闭。
+- 屏幕：书库、创角、游戏、设置、世界包管理、JSON 编辑器、存档。设置首页为竖向分类列表，点击进入详情；`AnimatedContent` 负责进入/退出转场，可由设置关闭。设置包含 AI 服务（服务商列表 → 单项详情）、存档管理、Token 统计、外观、上下文、数据、云同步、更新、日志与关于。
 - 启动门槛：`AppSettings.acceptedTermsVersion` 低于 `Terms.VERSION` 时显示 `TermsGate`，同意后写回版本；拒绝调用平台 `exitApp`。关于页可重新查看条款，设计原则/技术栈可折叠。
 - 组件：状态卡、选项面板、关系面板、背包、地图、统计、模态框、输入栏、Token 明细；主要操作使用 Material 图标。
 - 输出方式：`outputMode=stream` 逐字流式；`whole` 强制非流式请求，等待完整 JSON 后一次性显示。该设置覆盖服务商层的 stream 开关。
@@ -124,7 +128,7 @@ saves/<saveId>.json
 
 ### 版本与产物
 
-`core/BuildInfo.kt` 是版本唯一来源，格式 `主.次.修订(YYYYMMDDNN)`，例如 `0.6.0(2026121302)`。Android `versionName`、桌面 `packageVersion`、日志与「关于」页均从这里取值；`scripts/build_all.ps1` 读取它并以 `Xujie-<版本>-<构建>-<平台>` 命名发布产物。
+`core/BuildInfo.kt` 是版本唯一来源，格式 `主.次.修订(YYYYMMDDNN)`，例如 `0.7.0(2026121303)`。Android `versionName`、桌面 `packageVersion`、日志与「关于」页均从这里取值；`scripts/build_all.ps1` 读取它并以 `Xujie-<版本>-<构建>-<平台>` 命名发布产物。
 
 ### 平台层
 

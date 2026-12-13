@@ -2,6 +2,7 @@ package com.novelgame.ai
 
 import com.novelgame.ai.core.ai.PromptBuilder
 import com.novelgame.ai.core.ai.ResponseParser
+import com.novelgame.ai.core.crypto.PackSeal
 import com.novelgame.ai.core.engine.GameEngine
 import com.novelgame.ai.core.model.CharacterSetup
 import com.novelgame.ai.core.model.GameTurn
@@ -13,13 +14,18 @@ import com.novelgame.ai.core.model.TurnResponse
 import com.novelgame.ai.core.model.WorldPack
 import com.novelgame.ai.core.model.WorldTheme
 import com.novelgame.ai.core.model.validate
+import com.novelgame.ai.core.storage.GameRepository
+import com.novelgame.ai.core.storage.MemoryStore
 import com.novelgame.ai.core.sync.Sha256
 import com.novelgame.ai.data.BundledPacks
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ResponseParserTest {
@@ -350,6 +356,50 @@ class PromptHistoryTest {
         assertTrue(messages.any { it.role == "user" && it.content == "我拔枪" })
         assertTrue(messages.any { it.role == "assistant" && it.content.contains("枪响") })
         assertTrue(messages.last().content.contains("继续"))
+    }
+}
+
+class PackSealTest {
+    @Test
+    fun sealsAndReopensPackWithoutPlaintext() {
+        val pack = minimalPack()
+        val sealed = PackSeal.seal(pack)
+        assertTrue(PackSeal.isSealed(sealed))
+        assertFalse(sealed.contains(pack.rules.first()))
+        assertFalse(sealed.contains("旧手电"))
+        val opened = assertNotNull(PackSeal.open(sealed))
+        assertEquals(pack.id, opened.id)
+        assertEquals(pack.name, opened.name)
+        assertEquals(pack.rules, opened.rules)
+        assertTrue(opened.sealed)
+    }
+
+    @Test
+    fun rejectsTamperedCiphertext() {
+        val sealed = PackSeal.seal(minimalPack())
+        val marker = "\"data\": \""
+        val start = sealed.indexOf(marker) + marker.length
+        val replacement = if (sealed[start] == 'A') 'B' else 'A'
+        val tampered = sealed.substring(0, start) + replacement + sealed.substring(start + 1)
+        assertNull(PackSeal.open(tampered))
+    }
+}
+
+class SealedPackRepositoryTest {
+    @Test
+    fun keepsCiphertextOnDiskAndBlocksPlainOverwrite() = runBlocking {
+        val store = MemoryStore()
+        val repo = GameRepository(store)
+        val sealed = PackSeal.seal(minimalPack())
+        repo.saveSealedPack(sealed)
+        val raw = assertNotNull(store.read("packs/t.json"))
+        assertTrue(PackSeal.isSealed(raw))
+        assertFalse(raw.contains("旧手电"))
+        val loaded = assertNotNull(repo.customPacks().firstOrNull())
+        assertTrue(loaded.sealed)
+        assertTrue(repo.customPackFiles().single().sealed)
+        val error = runCatching { repo.savePack(minimalPack()) }.exceptionOrNull()
+        assertTrue(error is IllegalStateException)
     }
 }
 

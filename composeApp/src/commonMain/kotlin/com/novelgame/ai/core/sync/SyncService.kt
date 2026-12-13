@@ -3,7 +3,6 @@ package com.novelgame.ai.core.sync
 import com.novelgame.ai.core.model.CloudSettings
 import com.novelgame.ai.core.model.SaveRef
 import com.novelgame.ai.core.model.SyncManifest
-import com.novelgame.ai.core.model.WorldPack
 import com.novelgame.ai.core.model.SaveGame
 import com.novelgame.ai.core.net.HttpTransport
 import com.novelgame.ai.core.storage.GameRepository
@@ -47,7 +46,7 @@ class SyncService(
         val r = remote(cloud) ?: return SyncOutcome(false, "请先选择同步方式并填写配置")
         return try {
             val saves = repo.allSaves()
-            val packs = repo.customPacks()
+            val packs = repo.customPackFiles()
             var uploaded = 0
             val saveRefs = mutableListOf<SaveRef>()
             for (save in saves) {
@@ -57,7 +56,8 @@ class SyncService(
             }
             val packRefs = mutableListOf<SaveRef>()
             for (pack in packs) {
-                r.put("packs/${pack.id}.json", AppJson.encodeToString(WorldPack.serializer(), pack))
+                // 加密包按原始密文上传，云端不会出现明文。
+                r.put("packs/${pack.id}.json", pack.raw)
                 packRefs += SaveRef(pack.id, pack.name, nowMillis())
                 uploaded++
             }
@@ -102,12 +102,11 @@ class SyncService(
                 downloaded++
             }
 
-            val localPacks = repo.customPacks().associateBy { it.id }
+            val localPacks = repo.customPackFiles().associateBy { it.id }
             for (ref in manifest.packs) {
                 if (localPacks.containsKey(ref.id)) continue
                 val raw = r.get("packs/${ref.id}.json") ?: continue
-                val pack = runCatching { AppJson.decodeFromString<WorldPack>(raw) }.getOrNull() ?: continue
-                repo.savePack(pack)
+                repo.importPackRaw(raw) ?: continue
                 downloaded++
             }
 

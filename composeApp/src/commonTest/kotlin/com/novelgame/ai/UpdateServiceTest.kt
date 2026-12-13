@@ -15,26 +15,26 @@ class UpdateServiceTest {
     private val releases = """
     [
       {
-        "tag_name": "v0.6.0-2026121302",
-        "name": "叙界 0.6.0(2026121302)",
+        "tag_name": "v0.7.0-2026121303",
+        "name": "叙界 0.7.0(2026121303)",
         "body": "当前正式版",
-        "html_url": "https://github.com/TheTianQiong/NovelGameWithAI/releases/tag/v0.6.0-2026121302",
+        "html_url": "https://github.com/TheTianQiong/NovelGameWithAI/releases/tag/v0.7.0-2026121303",
         "prerelease": false,
         "draft": false,
         "assets": [
-          {"name": "Xujie-0.6.0-2026121302-android-debug.apk", "browser_download_url": "https://github.com/o/r/releases/download/a/Xujie.apk"},
-          {"name": "Xujie-0.6.0-2026121302-windows-x64.zip", "browser_download_url": "https://github.com/o/r/releases/download/a/Xujie-win.zip"}
+          {"name": "Xujie-0.7.0-2026121303-android-debug.apk", "browser_download_url": "https://github.com/o/r/releases/download/a/Xujie.apk"},
+          {"name": "Xujie-0.7.0-2026121303-windows-x64.zip", "browser_download_url": "https://github.com/o/r/releases/download/a/Xujie-win.zip"}
         ]
       },
       {
-        "tag_name": "v0.6.1-2026121303",
-        "name": "叙界 0.6.1(2026121303) 测试版",
+        "tag_name": "v0.7.1-2026121304",
+        "name": "叙界 0.7.1(2026121304) 测试版",
         "body": "测试版说明",
-        "html_url": "https://github.com/TheTianQiong/NovelGameWithAI/releases/tag/v0.6.1-2026121303",
+        "html_url": "https://github.com/TheTianQiong/NovelGameWithAI/releases/tag/v0.7.1-2026121304",
         "prerelease": true,
         "draft": false,
         "assets": [
-          {"name": "Xujie-0.6.1-2026121303-android-debug.apk", "browser_download_url": "https://github.com/o/r/releases/download/b/Xujie.apk"}
+          {"name": "Xujie-0.7.1-2026121304-android-debug.apk", "browser_download_url": "https://github.com/o/r/releases/download/b/Xujie.apk"}
         ]
       }
     ]
@@ -55,7 +55,7 @@ class UpdateServiceTest {
         val result = UpdateService(http).check(UpdateSettings(), "Android")
         assertTrue(result.ok, result.message)
         assertFalse(result.newer, "当前版本与稳定版相同，不应提示更新")
-        assertEquals("v0.6.0-2026121302", result.info?.tag)
+        assertEquals("v0.7.0-2026121303", result.info?.tag)
     }
 
     @Test
@@ -68,15 +68,15 @@ class UpdateServiceTest {
         val result = UpdateService(http).check(cfg, "Android")
         assertTrue(result.ok, result.message)
         assertTrue(result.newer)
-        assertEquals("v0.6.1-2026121303", result.info?.tag)
+        assertEquals("v0.7.1-2026121304", result.info?.tag)
         assertTrue(result.info?.downloadUrl?.startsWith("https://ghfast.top/https://github.com/") == true)
     }
 
     @Test
     fun parsesDisplayAndTagVersions() {
-        val tag = parseVersion("v0.6.0-2026121302")
-        val display = parseVersion("0.6.0(2026121302)")
+        val tag = parseVersion("v0.7.0-2026121303")
+        val display = parseVersion("0.7.0(2026121303)")
         assertEquals(tag, display)
-        assertTrue(parseVersion("v0.6.1-2026121303")!! > tag!!)
+        assertTrue(parseVersion("v0.7.1-2026121304")!! > tag!!)
     }
 }

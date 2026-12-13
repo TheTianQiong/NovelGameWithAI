@@ -51,6 +51,24 @@ class GameSession(
     val showOpening: Boolean
         get() = save.turns.isEmpty() && pack.opening?.narr?.isNotBlank() == true
 
+    fun activeProvider() = app.providerForSave(save)
+
+    fun effectiveProviderId(): String =
+        save.providerId.ifBlank { app.settings.activeProviderId }
+
+    /**
+     * 中途更换服务商。新服务商没有已建立的前缀缓存，客户端只提示用户，
+     * 历史与本地状态保持不变。
+     */
+    suspend fun switchProvider(id: String) {
+        if (id == save.providerId) return
+        val before = activeProvider()?.name ?: "未配置"
+        save = save.copy(providerId = id, updatedAt = nowMillis())
+        warmed = false
+        app.repo.saveGame(save)
+        AppLog.info("ai", "存档 ${save.id} 更换服务商：$before → ${activeProvider()?.name ?: "未配置"}")
+    }
+
     fun canAct(): Boolean = !busy && ending == null
 
     fun submit(raw: String) {
@@ -64,7 +82,7 @@ class GameSession(
         busy = true
 
         app.scope.launch {
-            val provider = app.settings.active()
+            val provider = activeProvider()
             if (provider == null || !provider.configured) {
                 AppLog.warn("game", "提交失败：没有可用的 AI 配置")
                 error = "还没有可用的 AI 配置。请到「设置 · AI 服务」填写 API 地址、密钥与模型。"
@@ -190,7 +208,7 @@ class GameSession(
     fun prewarmIfNeeded() {
         if (warmed || !app.settings.prewarmCache) return
         if (save.turns.isNotEmpty() || pack.opening?.narr.isNullOrBlank()) return
-        val provider = app.settings.active() ?: return
+        val provider = activeProvider() ?: return
         if (!provider.configured) return
         warmed = true
         val cfg = provider.copy(
@@ -234,7 +252,7 @@ class GameSession(
         val keep = settings.contextTurns.coerceIn(2, 30)
         val endExclusive = save.turns.size - keep
         if (endExclusive <= save.summarizedTurns) return
-        val provider = settings.active() ?: return
+        val provider = activeProvider() ?: return
         val chunk = save.turns.subList(save.summarizedTurns, endExclusive)
         val snapshotSummary = save.summary
         val cfg = provider.copy(

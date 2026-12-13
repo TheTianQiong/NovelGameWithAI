@@ -2,7 +2,7 @@
 
 由你自己的 AI 驱动的三端文字游戏平台。网页端 + Windows 桌面端 + 安卓端，一套 Kotlin 代码，桌面与手机端使用 Skia 原生渲染，不使用 Electron / WebView。
 
-> 当前版本：`0.6.0(2026121302)` · 桌面 / 安卓 / WebAssembly 三端可编译运行
+> 当前版本：`0.7.0(2026121303)` · 桌面 / 安卓 / WebAssembly 三端可编译运行
 >
 > GitHub：<https://github.com/TheTianQiong/NovelGameWithAI>
 
@@ -21,6 +21,16 @@
 ![设置分类](docs/screenshots/settings.png)
 
 ![AI 配置教程](docs/screenshots/ai-settings.png)
+
+![服务商列表](docs/screenshots/ai-providers.png)
+
+![Token 统计](docs/screenshots/token-stats.png)
+
+![存档管理](docs/screenshots/saves-settings.png)
+
+![中途更换服务商提醒](docs/screenshots/provider-switch.png)
+
+![加密世界包](docs/screenshots/sealed-pack.png)
 
 ![更新检查](docs/screenshots/update.png)
 
@@ -69,6 +79,11 @@
 - **选择留痕**：提交选项或自定义行动后，当前轮次会显示全部候选，已选项高亮并打勾，未选项变灰；自定义行动单独标记。
 - **主页可收起**：世界包列表支持折叠，存档区在窄屏使用等宽整页横向轮播，桌面使用等宽横向列表。
 - **AI 配置引导**：AI 服务页内置三步教程与常用平台 API Key 快速跳转链接。
+- **服务商列表**：已有服务商以列表呈现，点击进入独立配置页，不再全部展开；可星标设为默认服务商。
+- **存档级 AI**：新存档可选择服务商，也可跟随默认；游戏菜单与「设置 · 存档」可随时更换。已有剧情时更换会提示新服务商前缀缓存失效、未缓存 Token 与费用上升的风险。
+- **设置 · 存档**：集中查看全部本地存档、回合数、Token、缓存命中率与当前服务商，可继续、更换 AI 或删除。
+- **Token 统计**：汇总应用内全部存档的输入 / 输出 / 缓存命中 / 调用 / 回合，提供各存档 Token 构成、缓存命中饼图与明细列表。
+- **世界包加密导出**：导出时可选择明文或加密；加密包在系统文件中只保存密文，导入后可正常游玩，但应用内不能查看、编辑或再次导出明文。作者需自行保留原始 JSON 源文件。
 - **更新检查**：从 GitHub Releases 检查正式版 / 测试版，启动时自动检查（12 小时一次），支持国内加速前缀与一键打开下载包。
 - **剧情一致性**：本地保存任务、NPC 状态、事件时间线与已解锁地点；历史按「玩家行动 → AI JSON」完整回放，减少人物和事件前后矛盾。
 - **任务面板**：随时查看全部进行中 / 已完成 / 失败任务。
@@ -156,18 +171,18 @@ WIX_PATH=C:/path/to/wix311 ./gradlew :composeApp:createDistributable \
 
 ## 版本与产物命名
 
-版本格式统一为 `主.次.修订(YYYYMMDDNN)`，例如 `0.6.0(2026121302)`：
+版本格式统一为 `主.次.修订(YYYYMMDDNN)`，例如 `0.7.0(2026121303)`：
 
-- `0` 主版本，`4` 次版本，`1` 修订 / 编译次数
+- `0` 主版本，`7` 次版本，`0` 修订 / 编译次数
 - `20261213` 为构建日期，`01` 为当天第几个构建
 - 版本唯一来源：`composeApp/src/commonMain/kotlin/com/novelgame/ai/core/BuildInfo.kt`
 
 `scripts/build_all.ps1` 会读取该文件并输出带版本号的产物：
 
 ```
-release/Xujie-0.6.0-2026121302-android-debug.apk
-release/Xujie-0.6.0-2026121302-web.zip
-release/Xujie-0.6.0-2026121302-windows-x64.zip
+release/Xujie-0.7.0-2026121303-android-debug.apk
+release/Xujie-0.7.0-2026121303-web.zip
+release/Xujie-0.7.0-2026121303-windows-x64.zip
 ```
 
 ## 目录
