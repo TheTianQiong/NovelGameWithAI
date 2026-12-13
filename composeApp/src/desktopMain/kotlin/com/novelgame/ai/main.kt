@@ -10,6 +10,7 @@ import com.novelgame.ai.core.net.JvmHttp
 import com.novelgame.ai.core.storage.FileStore
 import com.novelgame.ai.core.util.installCrashHandler
 import java.io.File
+import kotlin.system.exitProcess
 
 fun main() {
     installCrashHandler()
@@ -36,6 +37,10 @@ fun main() {
                     openUrl = { url ->
                         runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(url)) }
                     },
+                    installUpdate = { url, fileName, onProgress ->
+                        downloadAndInstallDesktop(url, fileName, onProgress)
+                    },
+                    exitApp = { exitProcess(0) },
                 )
             )
         }

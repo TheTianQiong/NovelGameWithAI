@@ -1,7 +1,9 @@
 package com.novelgame.ai.core.ai
 
+import com.novelgame.ai.core.model.ChartSeries
 import com.novelgame.ai.core.model.GameOption
 import com.novelgame.ai.core.model.NpcUpdate
+import com.novelgame.ai.core.model.TurnChart
 import com.novelgame.ai.core.model.QuestUpdate
 import com.novelgame.ai.core.model.TurnResponse
 import com.novelgame.ai.core.model.WorldPack
@@ -12,6 +14,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -46,6 +49,7 @@ object ResponseParser {
             val places = obj.opt("z", "places", "unlock").toStringList()
                 .map { it.removePrefix("+").trim() }
                 .filter { it.isNotBlank() }
+            val charts = obj.opt("h", "charts", "chart").toCharts()
             val ending = obj.str("e", "ending", "end")
             val panel = (obj.str("p", "panel") ?: "normal").lowercase().let {
                 if (it in setOf("normal", "combat", "hack", "market", "relation", "explore", "ending")) it else "normal"
@@ -70,6 +74,7 @@ object ResponseParser {
                 quests = quests,
                 npcs = npcs,
                 places = places,
+                charts = charts,
             )
         }.getOrElse { fallback(raw) }
     }
@@ -265,10 +270,103 @@ object ResponseParser {
         else -> "active"
     }
 
+    private fun JsonElement?.toCharts(): List<TurnChart> {
+        val elements = when (this) {
+            is JsonObject -> listOf(this)
+            is JsonArray -> toList()
+            else -> emptyList()
+        }
+        return elements.mapNotNull { (it as? JsonObject)?.toChart() }.take(4)
+    }
+
+    private fun JsonObject.toChart(): TurnChart? {
+        val kind = when (str("k", "kind", "type").orEmpty().trim().lowercase()) {
+            "line", "折线", "折线图" -> "line"
+            "pie", "饼图", "环形图" -> "pie"
+            "progress", "进度", "进度条" -> "progress"
+            else -> "bar"
+        }
+        val rawSeries = mutableListOf<ChartSeries>()
+        when (val s = opt("s", "series", "data")) {
+            is JsonArray -> {
+                s.forEach { item ->
+                    when (item) {
+                        is JsonObject -> {
+                            val name = item.str("n", "name", "label").orEmpty()
+                            val values = item.opt("v", "values", "data")?.toDoubleList().orEmpty()
+                            if (values.isNotEmpty()) rawSeries += ChartSeries(name, values)
+                        }
+                        is JsonArray -> {
+                            val name = item.getOrNull(0)?.asText().orEmpty()
+                            val values = item.getOrNull(1)?.toDoubleList().orEmpty()
+                            if (values.isNotEmpty()) rawSeries += ChartSeries(name, values)
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+            is JsonObject -> {
+                s.forEach { (name, values) ->
+                    val list = values.toDoubleList()
+                    if (list.isNotEmpty()) rawSeries += ChartSeries(name, list)
+                }
+            }
+            is JsonPrimitive -> {
+                val list = s.contentOrNull?.toDoubleOrNull()?.let { listOf(it) }.orEmpty()
+                if (list.isNotEmpty()) rawSeries += ChartSeries("", list)
+            }
+            else -> Unit
+        }
+        if (rawSeries.isEmpty()) return null
+
+        var categories = opt("x", "categories", "labels").toStringList().map { it.take(16) }.take(12)
+        val maxLen = maxOf(categories.size, rawSeries.maxOfOrNull { it.values.size } ?: 0).coerceAtLeast(1)
+        if (categories.isEmpty()) {
+            categories = (1..maxLen).map { it.toString() }
+        } else if (categories.size < maxLen) {
+            categories = categories + List(maxLen - categories.size) { "" }
+        }
+        categories = categories.take(12)
+        val series = rawSeries.take(3).map { s ->
+            ChartSeries(
+                name = s.name.take(20),
+                values = List(categories.size) { i -> (s.values.getOrNull(i) ?: 0.0).coerceAtLeast(0.0) },
+            )
+        }
+        return TurnChart(
+            kind = kind,
+            title = str("t", "title").orEmpty().take(40),
+            categories = categories,
+            series = series,
+            unit = str("u", "unit").orEmpty().take(16),
+            note = str("n", "note").orEmpty().take(80),
+            stacked = opt("st", "stacked")?.asBool() ?: false,
+        )
+    }
+
+    private fun JsonElement?.toDoubleList(): List<Double> {
+        val arr = this as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { it.asDouble() }.take(12)
+    }
+
+    private fun JsonElement?.asBool(): Boolean? = when (this) {
+        is JsonPrimitive -> when (contentOrNull?.trim()?.lowercase()) {
+            "true", "1", "yes" -> true
+            "false", "0", "no" -> false
+            else -> null
+        }
+        else -> null
+    }
+
     private fun JsonElement.asText(): String? = when (this) {
         is JsonPrimitive -> contentOrNull
         is JsonArray -> joinToString(" ") { it.asText() ?: "" }.trim()
         else -> null
+    }
+
+    private fun JsonElement?.asDouble(): Double? {
+        val p = this as? JsonPrimitive ?: return null
+        return p.doubleOrNull ?: p.contentOrNull?.toDoubleOrNull()
     }
 
     private fun JsonElement.asInt(): Int? {

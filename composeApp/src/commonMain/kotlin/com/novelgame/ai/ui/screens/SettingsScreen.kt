@@ -1,9 +1,12 @@
 package com.novelgame.ai.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -36,6 +39,8 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Refresh
@@ -44,6 +49,7 @@ import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SystemUpdateAlt
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,6 +72,7 @@ import com.novelgame.ai.app.LocalApp
 import com.novelgame.ai.core.model.CloudSettings
 import com.novelgame.ai.core.model.ProviderConfig
 import com.novelgame.ai.core.model.S3Config
+import com.novelgame.ai.core.model.Terms
 import com.novelgame.ai.core.model.WebDavConfig
 import com.novelgame.ai.core.util.PlatformBackHandler
 import com.novelgame.ai.core.util.formatDate
@@ -1156,16 +1163,58 @@ private fun UpdateTab(p: Palette) {
                 "Windows" -> "下载 Windows 包"
                 else -> "下载网页包"
             }
+            val actionLabel = if (app.env.installUpdate != null) {
+                when (app.env.platformName) {
+                    "Android" -> "下载并安装"
+                    "Windows" -> "下载并更新"
+                    else -> "下载更新包"
+                }
+            } else downloadLabel
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrimaryButton(downloadLabel, p, icon = Icons.Outlined.Download) { app.downloadUpdate() }
+                PrimaryButton(
+                    if (app.updateDownloading) "下载中…" else actionLabel,
+                    p,
+                    enabled = !app.updateDownloading,
+                    icon = Icons.Outlined.Download,
+                ) {
+                    app.scope.launch { app.installUpdateNow() }
+                }
                 GhostButton("跳过此版本", p) { app.skipUpdate(info.tag) }
+            }
+            if (app.updateDownloading) {
+                Spacer(Modifier.height(7.dp))
+                LinearProgressIndicator(
+                    progress = { app.updateProgress },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = p.accentBright,
+                    trackColor = p.panelAlt,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    "已下载 ${(app.updateProgress * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = p.muted,
+                )
+            }
+            app.updateInstallMessage?.let {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (it.contains("失败")) p.danger else p.green,
+                )
             }
             Spacer(Modifier.height(5.dp))
             HintText(
-                if (app.env.platformName == "Windows") {
-                    "下载 ZIP 后解压覆盖应用目录即可；更新前建议先导出存档。"
-                } else {
-                    "下载由系统浏览器完成；Android 下载 APK 后按系统提示安装。"
+                when {
+                    app.env.platformName == "Windows" && app.env.installUpdate != null ->
+                        "应用内下载 ZIP 后解压并启动替换脚本；会关闭当前窗口，由脚本覆盖应用目录并重启。开发运行时只保存到下载目录。更新前建议先导出存档。"
+                    app.env.platformName == "Android" && app.env.installUpdate != null ->
+                        "应用内下载 APK 后直接调用系统安装器，按提示确认安装；需要允许本应用安装未知来源应用。"
+                    app.env.platformName == "Web" ->
+                        "网页端受浏览器限制，无法自动替换；应用内下载后会由浏览器保存更新包。"
+                    else ->
+                        "下载更新包后按平台提示安装；更新前建议先导出存档。"
                 },
                 p,
             )
@@ -1262,10 +1311,16 @@ private fun LogsTab(p: Palette) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AboutTab(p: Palette, openLogs: () -> Unit = {}) {
     val app = LocalApp.current
     val clipboard = LocalClipboardManager.current
+    var showPrinciples by remember { mutableStateOf(false) }
+    var showTech by remember { mutableStateOf(false) }
+    var showTerms by remember { mutableStateOf(false) }
+    val github = "https://github.com/TheTianQiong/NovelGameWithAI"
+
     NeonPanel(
         p,
         title = "叙界 · Xujie",
@@ -1281,7 +1336,46 @@ private fun AboutTab(p: Palette, openLogs: () -> Unit = {}) {
         Spacer(Modifier.height(4.dp))
         HintText("构建信息：${app.env.systemInfo.ifBlank { "未提供" }}", p)
     }
-    NeonPanel(p, title = "设计原则", accent = p.green) {
+
+    NeonPanel(p, title = "GitHub 项目", subtitle = "公开仓库", accent = p.blue) {
+        Text(
+            "TheTianQiong / NovelGameWithAI",
+            style = MaterialTheme.typography.titleMedium,
+            color = p.accentBright,
+        )
+        Spacer(Modifier.height(3.dp))
+        HintText("源码、Issue、Release、更新资产与文档都在 GitHub。", p)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton("打开项目", p, icon = Icons.AutoMirrored.Outlined.OpenInNew) {
+                app.openExternalUrl(github)
+            }
+            GhostButton("最新版本", p, icon = Icons.Outlined.Download) {
+                app.openExternalUrl("$github/releases/latest")
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            GhostButton("问题反馈", p, icon = Icons.AutoMirrored.Outlined.OpenInNew) {
+                app.openExternalUrl("$github/issues")
+            }
+            GhostButton("查看使用条款", p, icon = Icons.AutoMirrored.Outlined.MenuBook) {
+                showTerms = true
+            }
+            HintText("条款 v${Terms.VERSION}", p)
+        }
+    }
+
+    CollapsibleInfoPanel(
+        p = p,
+        title = "设计原则",
+        accent = p.green,
+        expanded = showPrinciples,
+        onToggle = { showPrinciples = !showPrinciples },
+    ) {
         Text(
             "· 数据主权：对话与密钥只在本机，或你自己的 WebDAV / S3。\n" +
                 "· 省 Token：本地渲染界面、增量数值、历史压缩、设定检索、固定提示词缓存。\n" +
@@ -1292,18 +1386,27 @@ private fun AboutTab(p: Palette, openLogs: () -> Unit = {}) {
             color = p.muted,
         )
     }
-    NeonPanel(p, title = "技术栈", accent = p.accent) {
+
+    CollapsibleInfoPanel(
+        p = p,
+        title = "技术栈",
+        accent = p.accent,
+        expanded = showTech,
+        onToggle = { showTech = !showTech },
+    ) {
         Text(
             "Kotlin Multiplatform · Compose Multiplatform 1.8 · kotlinx.serialization · Coroutines\n" +
                 "存储：本地文件（桌面/安卓）/ IndexedDB（网页）\n" +
                 "同步：WebDAV、S3 SigV4（纯 Kotlin SHA-256/HMAC）\n" +
                 "AI：OpenAI 兼容 / Anthropic / Gemini，支持流式 SSE\n" +
                 "字体内置：Noto Sans SC / Noto Serif SC 子集（SIL OFL 1.1）\n" +
+                "图表：本地 Skia 绘制，AI 仅返回图表数据\n" +
                 "日志：本地 JSON Lines，自动脱敏",
             style = MaterialTheme.typography.bodySmall,
             color = p.muted,
         )
     }
+
     NeonPanel(p, title = "反馈与诊断", accent = p.gold) {
         Text(
             "遇到报错、同步失败或显示异常时，先到「运行日志」查看最近的 ERROR / WARN；反馈时请附上版本号、平台、复现步骤与诊断信息。",
@@ -1320,6 +1423,52 @@ private fun AboutTab(p: Palette, openLogs: () -> Unit = {}) {
         }
         Spacer(Modifier.height(5.dp))
         HintText("诊断信息自动脱敏，不包含 API Key、Authorization 头或云同步密码。", p)
+    }
+
+    if (showTerms) {
+        Modal("使用条款 · v${Terms.VERSION}", p, { showTerms = false }) {
+            Text(
+                Terms.TEXT,
+                style = MaterialTheme.typography.bodySmall,
+                color = p.text,
+                lineHeight = MaterialTheme.typography.bodyMedium.lineHeight,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CollapsibleInfoPanel(
+    p: Palette,
+    title: String,
+    accent: androidx.compose.ui.graphics.Color,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    NeonPanel(
+        p,
+        title = title,
+        subtitle = if (expanded) "收起" else "展开",
+        accent = accent,
+        subtitleOnClick = onToggle,
+    ) {
+        GhostButton(
+            if (expanded) "收起" else "展开",
+            p,
+            icon = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+            onClick = onToggle,
+        )
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column {
+                Spacer(Modifier.height(6.dp))
+                content()
+            }
+        }
     }
 }
 

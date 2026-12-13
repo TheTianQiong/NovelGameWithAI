@@ -83,12 +83,15 @@ import androidx.compose.ui.unit.sp
 import com.novelgame.ai.app.GameSession
 import com.novelgame.ai.app.LocalApp
 import com.novelgame.ai.app.Screen
+import com.novelgame.ai.core.model.ChartSeries
 import com.novelgame.ai.core.model.GameOption
 import com.novelgame.ai.core.model.GameTurn
 import com.novelgame.ai.core.model.QuickAction
+import com.novelgame.ai.core.model.TurnChart
 import com.novelgame.ai.core.model.WorldPack
 import com.novelgame.ai.core.util.formatDate
 import com.novelgame.ai.core.util.nowMillis
+import com.novelgame.ai.ui.components.ChartBody
 import com.novelgame.ai.ui.components.ConfirmRow
 import com.novelgame.ai.ui.components.DarkField
 import com.novelgame.ai.ui.components.GhostButton
@@ -222,7 +225,7 @@ fun GameScreen() {
         TurnUsageModal(turn, p) { usageTurn = null }
     }
     if (usageOverview) {
-        UsageOverviewModal(session.save.usage, session.save.turns.size, p) { usageOverview = false }
+        UsageOverviewModal(session.save.usage, session.save.turns, p) { usageOverview = false }
     }
 }
 
@@ -243,6 +246,22 @@ private fun TurnUsageModal(
         )
         UsageRow("缓存命中率", turn.cacheRate?.let { "$it%" } ?: "—", p)
         UsageRow("时间", formatDate(turn.ts), p)
+        if (turn.totalTokens > 0) {
+            Spacer(Modifier.height(10.dp))
+            ChartBody(
+                TurnChart(
+                    kind = "bar",
+                    title = "本回合 Token",
+                    categories = listOf("输入", "输出"),
+                    series = listOf(
+                        ChartSeries("Token", listOf(turn.promptTokens.toDouble(), turn.completionTokens.toDouble()))
+                    ),
+                    unit = "tok",
+                ),
+                p,
+                compact = true,
+            )
+        }
         Spacer(Modifier.height(8.dp))
         HintText("缓存统计来自服务商返回的 usage；部分 OpenAI 兼容服务不会返回缓存字段，因此显示为未上报。", p)
     }
@@ -251,7 +270,7 @@ private fun TurnUsageModal(
 @Composable
 private fun UsageOverviewModal(
     usage: com.novelgame.ai.core.model.Usage,
-    turns: Int,
+    turns: List<GameTurn>,
     p: Palette,
     onClose: () -> Unit,
 ) {
@@ -263,8 +282,10 @@ private fun UsageOverviewModal(
         UsageRow("可缓存输入", if (usage.cacheInputTokens > 0) "${usage.cacheInputTokens} tok" else "—", p)
         UsageRow("缓存命中率", usage.cacheRate?.let { "$it%" } ?: "—", p)
         UsageRow("调用次数", "${usage.calls} 次", p)
-        UsageRow("回合数", "$turns 回合", p)
+        UsageRow("回合数", "${turns.size} 回合", p)
         UsageRow("估算节省", "${usage.savedEstimate} tok", p)
+        Spacer(Modifier.height(10.dp))
+        TokenCharts(turns, usage, p)
         Spacer(Modifier.height(8.dp))
         HintText("缓存命中率 = 缓存命中 Token / 可缓存输入 Token。每个回合卡片右上角的用量文字可点击查看该回合明细。", p)
     }
@@ -305,7 +326,7 @@ private fun GameSidebar(session: GameSession, p: Palette, left: Boolean) {
         StatusCard(session.pack, session.state, p)
         RelationsPanel(session.pack, session.state, p)
         InventoryPanel(session.state, p)
-        SessionStatsPanel(p, session.save.turns.size, session.save.usage)
+        SessionStatsPanel(p, session.save.turns, session.save.usage)
     }
 }
 
@@ -593,9 +614,7 @@ private fun HorizontalGameFeed(
                             p = p,
                             isLast = turn.id == session.save.turns.lastOrNull()?.id &&
                                 !session.busy && session.ending == null,
-                            nextAction = if (!session.busy && turnIndex == session.save.turns.lastIndex - 1) {
-                                session.save.turns.getOrNull(turnIndex + 1)?.player
-                            } else null,
+                            nextAction = session.save.turns.getOrNull(turnIndex + 1)?.player,
                             showDebug = session.app.settings.showProtocolDebug,
                             onShowUsage = onShowUsage,
                         )
@@ -659,9 +678,7 @@ private fun GameFeed(
                 turn = turn,
                 p = p,
                 isLast = index == session.save.turns.lastIndex && !session.busy && session.ending == null,
-                nextAction = if (!session.busy && index == session.save.turns.lastIndex - 1) {
-                    session.save.turns.getOrNull(index + 1)?.player
-                } else null,
+                nextAction = session.save.turns.getOrNull(index + 1)?.player,
                 showDebug = session.app.settings.showProtocolDebug,
                 onShowUsage = onShowUsage,
             )
@@ -793,6 +810,20 @@ private fun TurnBlock(
                     logs.take(8).forEach { log ->
                         Pill(log, p.muted, p)
                     }
+                }
+            }
+            val charts = resp?.charts.orEmpty()
+            if (charts.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                charts.forEach { chart ->
+                    SectionLabel(chart.title.ifBlank { "图表" }, p)
+                    if (chart.note.isNotBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        HintText(chart.note, p)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    ChartBody(chart, p, compact = true)
+                    Spacer(Modifier.height(8.dp))
                 }
             }
             val options = resp?.options.orEmpty()

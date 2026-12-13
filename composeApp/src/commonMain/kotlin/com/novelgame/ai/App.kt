@@ -34,6 +34,7 @@ import com.novelgame.ai.ui.screens.PackEditorScreen
 import com.novelgame.ai.ui.screens.PacksScreen
 import com.novelgame.ai.ui.screens.SavesScreen
 import com.novelgame.ai.ui.screens.SettingsScreen
+import com.novelgame.ai.ui.screens.TermsGate
 import com.novelgame.ai.ui.theme.RealmBackground
 import com.novelgame.ai.ui.theme.RealmTheme
 import com.novelgame.ai.ui.theme.palette
@@ -59,7 +60,8 @@ fun App(env: AppEnv) {
 
         PlatformSystemBars(dark)
         PlatformBackHandler(
-            enabled = controller.ready && controller.screen != Screen.Library,
+            enabled = controller.ready && !controller.needsTerms && !controller.termsDeclined &&
+                controller.screen != Screen.Library,
             onBack = { controller.back() },
         )
 
@@ -73,10 +75,21 @@ fun App(env: AppEnv) {
         ) {
             RealmBackground(p) {
                 Box(Modifier.fillMaxSize().platformSafeInsets()) {
-                    if (!controller.ready) {
-                        Splash(p)
-                    } else {
-                        when (val screen = controller.screen) {
+                    when {
+                        !controller.ready -> Splash(p)
+                        controller.termsDeclined -> TermsGate(
+                            p = p,
+                            declined = true,
+                            onAgree = {},
+                            onDecline = { controller.declineTerms() },
+                        )
+                        controller.needsTerms -> TermsGate(
+                            p = p,
+                            declined = false,
+                            onAgree = { controller.acceptTerms() },
+                            onDecline = { controller.declineTerms() },
+                        )
+                        else -> when (val screen = controller.screen) {
                             Screen.Library -> LibraryScreen()
                             is Screen.NewGame -> NewGameScreen(screen.pack)
                             Screen.Game -> GameScreen()

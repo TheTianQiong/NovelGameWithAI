@@ -33,8 +33,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.novelgame.ai.core.engine.GameEngine
+import com.novelgame.ai.core.model.ChartSeries
 import com.novelgame.ai.core.model.GameState
+import com.novelgame.ai.core.model.GameTurn
+import com.novelgame.ai.core.model.TurnChart
+import com.novelgame.ai.core.model.Usage
 import com.novelgame.ai.core.model.WorldPack
+import com.novelgame.ai.ui.components.ChartBody
 import com.novelgame.ai.ui.components.HintText
 import com.novelgame.ai.ui.components.NeonPanel
 import com.novelgame.ai.ui.components.Pill
@@ -414,7 +419,7 @@ fun MapPanel(pack: WorldPack, state: GameState, p: Palette) {
 }
 
 @Composable
-fun SessionStatsPanel(p: Palette, turns: Int, usage: com.novelgame.ai.core.model.Usage) {
+fun SessionStatsPanel(p: Palette, turns: List<GameTurn>, usage: Usage) {
     NeonPanel(p, title = "Token 统计", accent = p.green) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             SmallStat("总 Token", formatTokens(usage.totalTokens), p)
@@ -424,13 +429,59 @@ fun SessionStatsPanel(p: Palette, turns: Int, usage: com.novelgame.ai.core.model
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            SmallStat("回合", turns.toString(), p)
+            SmallStat("回合", turns.size.toString(), p)
             SmallStat("输入", formatTokens(usage.promptTokens), p)
             SmallStat("输出", formatTokens(usage.completionTokens), p)
             SmallStat("估算节省", formatTokens(usage.savedEstimate), p, p.accentBright)
         }
         Spacer(Modifier.height(8.dp))
+        TokenCharts(turns, usage, p, compact = true)
+        Spacer(Modifier.height(5.dp))
         HintText("缓存命中率 = 缓存命中 Token / 可缓存输入 Token；服务商未上报时显示 —。面板与状态卡由本地渲染。", p)
+    }
+}
+
+@Composable
+fun TokenCharts(turns: List<GameTurn>, usage: Usage, p: Palette, compact: Boolean = false) {
+    val recent = turns.takeLast(if (compact) 8 else 12)
+    if (recent.any { it.totalTokens > 0 }) {
+        SectionLabel("每回合 Token", p)
+        Spacer(Modifier.height(3.dp))
+        ChartBody(
+            TurnChart(
+                kind = "bar",
+                title = "每回合 Token",
+                categories = recent.map { it.id.toString() },
+                series = listOf(
+                    ChartSeries("输入", recent.map { it.promptTokens.toDouble() }),
+                    ChartSeries("输出", recent.map { it.completionTokens.toDouble() }),
+                ),
+                unit = "tok",
+                stacked = true,
+            ),
+            p,
+            compact = compact,
+        )
+    }
+    if (!compact && usage.cacheInputTokens > 0) {
+        Spacer(Modifier.height(10.dp))
+        SectionLabel("缓存命中", p)
+        Spacer(Modifier.height(3.dp))
+        val hit = usage.cachedTokens.toDouble().coerceAtLeast(0.0)
+        val miss = (usage.cacheInputTokens - usage.cachedTokens).coerceAtLeast(0).toDouble()
+        ChartBody(
+            TurnChart(
+                kind = "pie",
+                title = "缓存命中",
+                categories = listOf("命中", "未命中"),
+                series = listOf(ChartSeries("Token", listOf(hit, miss))),
+                unit = "tok",
+            ),
+            p,
+        )
+    }
+    if (recent.none { it.totalTokens > 0 }) {
+        HintText("还没有 Token 记录；完成一个回合后会显示输入/输出走势。", p)
     }
 }
 

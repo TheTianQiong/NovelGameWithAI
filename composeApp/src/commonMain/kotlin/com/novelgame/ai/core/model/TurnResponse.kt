@@ -53,4 +53,6 @@ data class TurnResponse(
     val npcs: List<NpcUpdate> = emptyList(),
     /** 本回合解锁 / 到达的地点 id 或名称，用于地图迷雾。 */
     val places: List<String> = emptyList(),
+    /** 本地渲染的图表数据（可选）。 */
+    val charts: List<TurnChart> = emptyList(),
 )

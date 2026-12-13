@@ -68,6 +68,19 @@ class ResponseParserTest {
     }
 
     @Test
+    fun parsesLocalChartData() {
+        val raw = """{"n":"关系变化如下。","h":{"k":"bar","t":"好感","x":["凯","零"],"s":[["好感",[38,12]]],"u":"点","st":true}}"""
+        val r = ResponseParser.parse(raw)
+        assertEquals(1, r.charts.size)
+        val chart = r.charts.first()
+        assertEquals("bar", chart.kind)
+        assertEquals("好感", chart.title)
+        assertEquals(listOf("凯", "零"), chart.categories)
+        assertEquals(listOf(38.0, 12.0), chart.series.first().values)
+        assertTrue(chart.stacked)
+    }
+
+    @Test
     fun mapsChineseKeysUsingPack() {
         val pack = minimalPack()
         val r = ResponseParser.parse("""{"n":"x","d":{"生命":-5,"力量":2}}""", pack)

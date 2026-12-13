@@ -32,6 +32,10 @@ class MainActivity : ComponentActivity() {
                             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                         }
                     },
+                    installUpdate = { url, fileName, onProgress ->
+                        downloadAndInstallApk(this, url, fileName, onProgress)
+                    },
+                    exitApp = { finishAffinity() },
                 )
             )
         }

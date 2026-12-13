@@ -2,7 +2,7 @@
 
 由你自己的 AI 驱动的三端文字游戏平台。网页端 + Windows 桌面端 + 安卓端，一套 Kotlin 代码，桌面与手机端使用 Skia 原生渲染，不使用 Electron / WebView。
 
-> 当前版本：`0.5.0(2026121301)` · 桌面 / 安卓 / WebAssembly 三端可编译运行
+> 当前版本：`0.6.0(2026121302)` · 桌面 / 安卓 / WebAssembly 三端可编译运行
 >
 > GitHub：<https://github.com/TheTianQiong/NovelGameWithAI>
 
@@ -29,6 +29,14 @@
 ![任务面板](docs/screenshots/quests.png)
 
 ![地图迷雾](docs/screenshots/map.png)
+
+![对话图表](docs/screenshots/charts.png)
+
+![Token 图表](docs/screenshots/token-charts.png)
+
+![使用条款](docs/screenshots/terms.png)
+
+![关于](docs/screenshots/about.png)
 
 ## 为什么省 Token
 
@@ -68,6 +76,9 @@
 - **信息栏停靠**：信息条可固定在自动 / 上方 / 下方 / 左侧 / 右侧。
 - **缓存预热**：新开局可先预热固定提示词前缀；Anthropic 显式启用 `cache_control`，并压缩任务/NPC/时间线上下文。
 - **输出方式**：可切换「逐字输出」与「整段显示」；整段模式等待完整回复后一次性出现，适合长段落或慢网络。
+- **本地图表**：AI 可通过 `h` 输出柱状/折线/饼图/进度条数据，客户端用 Skia 绘制；Token 侧栏与总览也提供用量图表。
+- **软件内更新**：Android 下载 APK 后直接调用系统安装器；Windows 打包版下载后解压并重启替换；设置页显示下载进度。
+- **使用条款**：首次启动需同意，条款版本更新后再次提醒；不同意会退出。关于页可随时查看条款与 GitHub 项目。
 - **Token 账本**：每局与每回合分别记录输入、输出、缓存命中与命中率；兼容 OpenAI、DeepSeek、Anthropic、Gemini 的缓存字段。
 - **运行日志**：记录启动环境、导航、存档、AI 请求耗时与错误；可在设置中筛选、搜索、复制诊断报告，自动脱敏 API Key。
 - **安卓原生细节**：边到边显示并避开状态栏 / 导航栏，支持系统返回键、边缘返回与预测性返回。
@@ -145,7 +156,7 @@ WIX_PATH=C:/path/to/wix311 ./gradlew :composeApp:createDistributable \
 
 ## 版本与产物命名
 
-版本格式统一为 `主.次.修订(YYYYMMDDNN)`，例如 `0.5.0(2026121301)`：
+版本格式统一为 `主.次.修订(YYYYMMDDNN)`，例如 `0.6.0(2026121302)`：
 
 - `0` 主版本，`4` 次版本，`1` 修订 / 编译次数
 - `20261213` 为构建日期，`01` 为当天第几个构建
@@ -154,9 +165,9 @@ WIX_PATH=C:/path/to/wix311 ./gradlew :composeApp:createDistributable \
 `scripts/build_all.ps1` 会读取该文件并输出带版本号的产物：
 
 ```
-release/Xujie-0.5.0-2026121301-android-debug.apk
-release/Xujie-0.5.0-2026121301-web.zip
-release/Xujie-0.5.0-2026121301-windows-x64.zip
+release/Xujie-0.6.0-2026121302-android-debug.apk
+release/Xujie-0.6.0-2026121302-web.zip
+release/Xujie-0.6.0-2026121302-windows-x64.zip
 ```
 
 ## 目录

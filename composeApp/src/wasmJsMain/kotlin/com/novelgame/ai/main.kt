@@ -18,6 +18,31 @@ private external fun browserLocale(): String
 @JsFun("(url) => { window.open(url, '_blank', 'noopener,noreferrer'); }")
 private external fun openWindow(url: String)
 
+@JsFun(
+    """
+    (url, name) => {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    }
+    """
+)
+private external fun downloadFile(url: String, name: String)
+
+@JsFun(
+    """
+    () => {
+        try { window.close(); } catch (_) {}
+        setTimeout(() => { try { window.location.replace('about:blank'); } catch (_) {} }, 120);
+    }
+    """
+)
+private external fun closeWindow()
+
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     installCrashHandler()
@@ -31,6 +56,12 @@ fun main() {
                 dataDir = "IndexedDB",
                 systemInfo = systemInfo,
                 openUrl = { url -> runCatching { openWindow(url) } },
+                installUpdate = { url, fileName, onProgress ->
+                    downloadFile(url, fileName)
+                    onProgress(1f)
+                    "已开始下载更新包。网页端无法自动替换，请解压新包覆盖静态托管目录。"
+                },
+                exitApp = { closeWindow() },
             )
         )
     }

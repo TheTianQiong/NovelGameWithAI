@@ -96,10 +96,12 @@ saves/<saveId>.json
 - `ThemePresets`：`world / neon / jade / paper / minimal` 五种样式，各自提供深色与浅色变体；与 `system / light / dark` 模式组合解析。
 - 字体与密度：`LocalDensity` 同时承载字号（13–22sp）与界面密度（75%–110%），因此显式 sp、按钮、间距、卡片一起缩放；`LocalAppFont` 在无衬线、衬线、系统字体间切换。
 - 屏幕：书库、创角、游戏、设置、世界包管理、JSON 编辑器、存档。设置首页为竖向分类列表，点击进入详情；`AnimatedContent` 负责进入/退出转场，可由设置关闭。
+- 启动门槛：`AppSettings.acceptedTermsVersion` 低于 `Terms.VERSION` 时显示 `TermsGate`，同意后写回版本；拒绝调用平台 `exitApp`。关于页可重新查看条款，设计原则/技术栈可折叠。
 - 组件：状态卡、选项面板、关系面板、背包、地图、统计、模态框、输入栏、Token 明细；主要操作使用 Material 图标。
 - 输出方式：`outputMode=stream` 逐字流式；`whole` 强制非流式请求，等待完整 JSON 后一次性显示。该设置覆盖服务商层的 stream 开关。
 - 游戏阅读器：`vertical` 为连续滚动，`horizontal` 使用 `HorizontalPager` 一次显示一个回合，支持滑动、上一轮/下一轮与回到最新。每页使用稳定 key，并预加载相邻页。
-- 选择留痕：选择块显示在上一轮之后；已选项高亮打勾，未选项变灰；自定义行动单独标记。流式阶段在输出卡片中即时显示。
+- 选择留痕：每个已完成回合之后都保留该轮的已选/未选选项；已选项高亮打勾，未选项变灰；自定义行动单独标记。流式阶段在输出卡片中显示当前选择。
+- 图表：AI 字段 `h` 只传图表数据（bar/line/pie/progress），`ui/components/Charts.kt` 本地绘制；Token 侧栏、总览和单回合详情复用同一套图表组件。
 - 任务与地图：任务面板读取本地 `quests`；地图用人物头像标记当前位置，未解锁地点模糊加锁。
 - 信息栏停靠：`panelDock = auto/left/right/top/bottom`。宽屏左右为完整侧栏，窄屏左右为图标栏，上下为常驻状态条。
 - 书库：世界包可折叠；窄屏存档使用整页横向轮播，桌面使用等宽横向列表。
@@ -114,11 +116,15 @@ saves/<saveId>.json
 - Windows：文件名含 `windows` 的 `.zip/.exe/.msi`
 - Web：文件名含 `web` 的 `.zip`
 
-设置中的「更新」页负责渠道、自动检查、仓库地址与加速前缀；启动后 12 小时内最多自动检查一次，失败只写日志，不打断游戏。下载通过系统浏览器 / 外部应用完成。
+设置中的「更新」页负责渠道、自动检查、仓库地址与加速前缀；启动后 12 小时内最多自动检查一次，失败只写日志，不打断游戏。应用内下载由平台注入：
+
+- Android：HttpURLConnection 下载 APK → FileProvider → 系统安装器。
+- Windows 打包版：HttpClient 下载 ZIP → 解压 → PowerShell 脚本等待退出后覆盖应用目录并重启；开发运行只保存 ZIP。
+- Web：锚点触发浏览器下载，无法自动替换静态托管文件。
 
 ### 版本与产物
 
-`core/BuildInfo.kt` 是版本唯一来源，格式 `主.次.修订(YYYYMMDDNN)`，例如 `0.5.0(2026121301)`。Android `versionName`、桌面 `packageVersion`、日志与「关于」页均从这里取值；`scripts/build_all.ps1` 读取它并以 `Xujie-<版本>-<构建>-<平台>` 命名发布产物。
+`core/BuildInfo.kt` 是版本唯一来源，格式 `主.次.修订(YYYYMMDDNN)`，例如 `0.6.0(2026121302)`。Android `versionName`、桌面 `packageVersion`、日志与「关于」页均从这里取值；`scripts/build_all.ps1` 读取它并以 `Xujie-<版本>-<构建>-<平台>` 命名发布产物。
 
 ### 平台层
 

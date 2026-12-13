@@ -11,6 +11,7 @@ import com.novelgame.ai.core.model.CharacterSetup
 import com.novelgame.ai.core.model.ProviderConfig
 import com.novelgame.ai.core.model.SaveGame
 import com.novelgame.ai.core.model.SaveMeta
+import com.novelgame.ai.core.model.Terms
 import com.novelgame.ai.core.model.WorldPack
 import com.novelgame.ai.core.model.defaultProviders
 import com.novelgame.ai.core.model.validate
@@ -62,6 +63,17 @@ class AppController(val env: AppEnv) {
         private set
     var updateMessage by mutableStateOf<String?>(null)
         private set
+    var updateDownloading by mutableStateOf(false)
+        private set
+    var updateProgress by mutableStateOf(0f)
+        private set
+    var updateInstallMessage by mutableStateOf<String?>(null)
+        private set
+    var termsDeclined by mutableStateOf(false)
+        private set
+
+    val needsTerms: Boolean
+        get() = settings.acceptedTermsVersion < Terms.VERSION
 
     private var backupJob: Job? = null
 
@@ -127,6 +139,8 @@ class AppController(val env: AppEnv) {
     fun clearUpdateState() {
         updateMessage = null
         updateInfo = null
+        updateInstallMessage = null
+        updateProgress = 0f
     }
 
     fun skipUpdate(tag: String) {
@@ -136,11 +150,39 @@ class AppController(val env: AppEnv) {
         notify("已跳过版本 $tag")
     }
 
+    /** 兼容旧入口：没有平台安装器时打开下载链接。 */
     fun downloadUpdate() {
         val info = updateInfo ?: return
-        val url = info.downloadUrl ?: info.pageUrl
+        val url = info.downloadUrl ?: info.assetUrl ?: info.pageUrl
         AppLog.info("update", "打开更新链接：${info.tag} · $url")
         openExternalUrl(url)
+    }
+
+    suspend fun installUpdateNow() {
+        val info = updateInfo ?: return
+        val url = info.downloadUrl ?: info.assetUrl ?: info.pageUrl
+        val installer = env.installUpdate
+        if (installer == null) {
+            downloadUpdate()
+            updateInstallMessage = "当前平台不支持应用内安装，已打开下载链接。"
+            return
+        }
+        if (updateDownloading) return
+        updateDownloading = true
+        updateProgress = 0f
+        updateInstallMessage = null
+        try {
+            val result = installer(url, info.assetName ?: "Xujie-update", { progress ->
+                updateProgress = progress.coerceIn(0f, 1f)
+            })
+            updateInstallMessage = result
+            AppLog.info("update", "应用内更新：${info.tag} · $result")
+        } catch (e: Exception) {
+            updateInstallMessage = "更新失败：${e.message ?: "未知错误"}"
+            AppLog.error("update", "应用内更新失败：${info.tag}", e)
+        } finally {
+            updateDownloading = false
+        }
     }
 
     fun openReleasePage() {
@@ -225,6 +267,20 @@ class AppController(val env: AppEnv) {
 
     fun dismissOnboarding() {
         saveSettings(settings.copy(acceptedLocalOnly = true))
+    }
+
+    fun acceptTerms() {
+        AppLog.info("terms", "用户同意使用条款 v${Terms.VERSION}")
+        saveSettings(settings.copy(acceptedTermsVersion = Terms.VERSION))
+        termsDeclined = false
+    }
+
+    fun declineTerms() {
+        AppLog.warn("terms", "用户拒绝使用条款 v${Terms.VERSION}")
+        termsDeclined = true
+        runCatching { env.exitApp() }.onFailure {
+            AppLog.error("terms", "退出应用失败", it)
+        }
     }
 
     fun openGame(saveId: String) {

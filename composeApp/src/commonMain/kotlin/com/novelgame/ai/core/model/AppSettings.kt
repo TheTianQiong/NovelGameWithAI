@@ -96,6 +96,8 @@ data class AppSettings(
     val update: UpdateSettings = UpdateSettings(),
     val cloud: CloudSettings = CloudSettings(),
     val acceptedLocalOnly: Boolean = false,
+    /** 已同意的使用条款版本；低于 Terms.VERSION 时启动会再次询问 */
+    val acceptedTermsVersion: Int = 0,
     val showProtocolDebug: Boolean = false,
 ) {
     fun active(): ProviderConfig? =

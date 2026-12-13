@@ -52,7 +52,7 @@ Wasm build needs Binaryen; root build.gradle.kts points its download at `ghfast.
 - **Density and font scale share LocalDensity.** `RealmTheme` scales dp with `uiScale`
   and sp with `fontSize`; don't reintroduce fixed typography scaling.
 - **Version comes from BuildInfo.kt.** Format `major.minor.patch(YYYYMMDDNN)`, e.g.
-  `0.5.0(2026121301)`. Keep Android versionName/versionCode, desktop packageVersion,
+  `0.6.0(2026121302)`. Keep Android versionName/versionCode, desktop packageVersion,
   logs, About and `release/Xujie-<version>-<build>-*` artifact names in sync.
 - **Quests, NPC runtime state, timeline and place discovery live in GameState.** AI only
   sends deltas via q/k/z; GameEngine merges, caps and persists. Never let the AI rewrite
@@ -64,6 +64,15 @@ Wasm build needs Binaryen; root build.gradle.kts points its download at `ghfast.
 - **Updates come from GitHub Releases.** `UpdateService` filters stable/beta, compares
   semver + build code, and optionally prefixes API/page/asset URLs with an accelerator.
   Release assets must keep platform names: `*android*.apk`, `*windows*.zip`, `*web*.zip`.
+  In-app install is injected via `AppEnv.installUpdate`: Android downloads APK and opens
+  the system installer (FileProvider + REQUEST_INSTALL_PACKAGES); Windows downloads ZIP,
+  extracts, and launches a PowerShell replace/restart helper; Web can only download.
+- **Charts are local data.** AI emits `h` chart objects only; `ui/components/Charts.kt`
+  draws bar/line/pie/progress with Skia. Never let the model output Markdown tables or
+  HTML for charts.
+- **Terms gate.** `AppSettings.acceptedTermsVersion` must match `Terms.VERSION` before
+  the app is usable; bump `Terms.VERSION` only when the terms change. Agreement persists,
+  disagreement calls `AppEnv.exitApp`.
 
 ## Layout
 
@@ -87,7 +96,7 @@ commonTest:       parser/engine/crypto/pack tests
 
 ## Testing / verification
 
-- `desktopTest` (31 tests) covers parser, engine clamps/death/items, quests/NPCs/places/
+- `desktopTest` (32 tests) covers parser, engine clamps/death/items, quests/NPCs/places/
   timeline, SHA-256 vectors, pack validity, WebDAV auto-MKCOL, OkHttp MKCOL/SSE,
   settings-sync and logging redaction, update selection, and cache-usage parsing.
 - Web needs a local HTTP server with `.wasm` MIME; CORS is required for AI APIs.
