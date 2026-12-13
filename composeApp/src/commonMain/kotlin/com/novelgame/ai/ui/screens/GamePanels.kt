@@ -14,12 +14,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -165,6 +172,66 @@ fun StatusCard(pack: WorldPack, state: GameState, p: Palette) {
 }
 
 @Composable
+fun QuestPanel(state: GameState, p: Palette) {
+    val sorted = state.quests.sortedWith(
+        compareBy(
+            { when (it.status) { "active" -> 0; "done" -> 1; else -> 2 } },
+            { it.id },
+        )
+    )
+    NeonPanel(
+        p,
+        title = "任务",
+        subtitle = "${state.quests.count { it.status == "active" }} 进行中",
+        accent = p.gold,
+    ) {
+        if (sorted.isEmpty()) {
+            HintText("暂无任务。剧情推进时会自动登记；也可让 AI 在 q 字段中新增。", p)
+            return@NeonPanel
+        }
+        sorted.forEach { quest ->
+            val color = when (quest.status) {
+                "done" -> p.green
+                "failed" -> p.danger
+                else -> p.gold
+            }
+            Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Pill(
+                        when (quest.status) { "done" -> "已完成"; "failed" -> "失败"; else -> "进行中" },
+                        color,
+                        p,
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        quest.title.ifBlank { quest.id },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (quest.objective.isNotBlank() && quest.objective != quest.title) {
+                    Text(
+                        quest.objective,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = p.muted,
+                        modifier = Modifier.padding(start = 2.dp, top = 2.dp),
+                    )
+                }
+                if (quest.note.isNotBlank()) {
+                    Text(
+                        quest.note,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.muted.copy(alpha = 0.8f),
+                        modifier = Modifier.padding(start = 2.dp, top = 1.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun RelationsPanel(pack: WorldPack, state: GameState, p: Palette) {
     NeonPanel(p, title = "关系", subtitle = "好感 0~120", accent = p.pink) {
         if (pack.npcs.isEmpty()) {
@@ -173,9 +240,17 @@ fun RelationsPanel(pack: WorldPack, state: GameState, p: Palette) {
         }
         pack.npcs.take(8).forEach { npc ->
             val favor = state.relations[npc.id] ?: 0
+            val runtime = state.npcs[npc.id]
             Column(Modifier.padding(vertical = 5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(npc.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    if (runtime?.alive == false) {
+                        Pill("已死亡", p.danger, p)
+                        Spacer(Modifier.width(6.dp))
+                    } else if (!runtime?.attitude.isNullOrBlank()) {
+                        Pill(runtime?.attitude.orEmpty(), p.pink, p)
+                        Spacer(Modifier.width(6.dp))
+                    }
                     Text(
                         favorLabel(favor),
                         style = MaterialTheme.typography.labelSmall,
@@ -196,11 +271,16 @@ fun RelationsPanel(pack: WorldPack, state: GameState, p: Palette) {
                         Modifier
                             .fillMaxWidth((favor / 120f).coerceIn(0f, 1f))
                             .fillMaxHeight()
-                            .background(p.pink)
+                            .background(if (runtime?.alive == false) p.muted else p.pink)
                     )
                 }
-                if (npc.role.isNotBlank()) {
-                    Text(npc.role, style = MaterialTheme.typography.labelSmall, color = p.muted)
+                val meta = listOfNotNull(
+                    npc.role.takeIf { it.isNotBlank() },
+                    runtime?.location?.takeIf { it.isNotBlank() }?.let { "在 $it" },
+                    runtime?.note?.takeIf { it.isNotBlank() }?.take(30),
+                ).joinToString(" · ")
+                if (meta.isNotBlank()) {
+                    Text(meta, style = MaterialTheme.typography.labelSmall, color = p.muted)
                 }
             }
         }
@@ -235,34 +315,98 @@ fun InventoryPanel(state: GameState, p: Palette) {
 
 @Composable
 fun MapPanel(pack: WorldPack, state: GameState, p: Palette) {
-    NeonPanel(p, title = "地图", subtitle = state.location, accent = p.green) {
+    NeonPanel(p, title = "地图", subtitle = state.location.ifBlank { "位置未知" }, accent = p.green) {
         if (pack.places.isEmpty()) {
             HintText("世界包未登记地点。", p)
             return@NeonPanel
         }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(26.dp).clip(CircleShape).background(p.accentBright.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.Person, contentDescription = null, tint = p.accentBright, modifier = Modifier.size(16.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Text("当前位置", style = MaterialTheme.typography.labelSmall, color = p.muted)
+                Text(
+                    state.location.ifBlank { "未知区域" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = p.accentBright,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         pack.places.forEach { place ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+            val current = state.location.contains(place.name) || state.location.contains(place.id)
+            val unlocked = current || place.id in state.unlockedPlaces
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (current) p.accentBright.copy(alpha = 0.1f) else Color.Transparent)
+                    .padding(horizontal = 5.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                current -> p.accentBright.copy(alpha = 0.25f)
+                                unlocked -> p.panelAlt
+                                else -> p.panelAlt.copy(alpha = 0.4f)
+                            }
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (unlocked) Icons.Outlined.Person else Icons.Outlined.Lock,
+                        contentDescription = if (current) "当前位置" else if (unlocked) "已探索" else "未探索",
+                        tint = if (current) p.accentBright else p.muted,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .then(if (unlocked) Modifier else Modifier.alpha(0.42f).blur(4.dp))
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(place.name, style = MaterialTheme.typography.bodyMedium)
-                        if (place.level.isNotBlank()) {
+                        if (current) {
+                            Spacer(Modifier.width(6.dp))
+                            Pill("当前位置", p.accentBright, p)
+                        } else if (unlocked && place.level.isNotBlank()) {
                             Spacer(Modifier.width(6.dp))
                             Pill(place.level, p.green, p)
                         }
+                        if (!unlocked) {
+                            Spacer(Modifier.width(6.dp))
+                            Text("未探索", style = MaterialTheme.typography.labelSmall, color = p.muted)
+                        }
                     }
                     if (place.desc.isNotBlank()) {
-                        Text(place.desc, style = MaterialTheme.typography.bodySmall, color = p.muted)
+                        Text(place.desc, style = MaterialTheme.typography.bodySmall, color = p.muted, maxLines = 2)
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    repeat(5) { i ->
-                        Box(
-                            Modifier
-                                .size(width = 10.dp, height = 5.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(if (i < place.danger) p.danger else p.panelAlt)
-                        )
+                if (unlocked) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        repeat(5) { i ->
+                            Box(
+                                Modifier
+                                    .size(width = 10.dp, height = 5.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(if (i < place.danger) p.danger else p.panelAlt)
+                            )
+                        }
                     }
+                } else {
+                    Icon(Icons.Outlined.Lock, contentDescription = null, tint = p.muted.copy(alpha = 0.5f), modifier = Modifier.size(15.dp))
                 }
             }
         }

@@ -3,6 +3,8 @@ package com.novelgame.ai.core.engine
 import com.novelgame.ai.core.model.CharacterSetup
 import com.novelgame.ai.core.model.GameState
 import com.novelgame.ai.core.model.InventoryItem
+import com.novelgame.ai.core.model.NpcState
+import com.novelgame.ai.core.model.QuestState
 import com.novelgame.ai.core.model.TurnResponse
 import com.novelgame.ai.core.model.WorldPack
 import com.novelgame.ai.core.util.clamp
@@ -67,6 +69,24 @@ object GameEngine {
 
         val relations = pack.npcs.filter { it.startFavor != 0 }.associate { it.id to it.startFavor }
         val path = pack.creation.paths.firstOrNull { it.id == setup.pathId }
+        val npcs = pack.npcs.associate { npc ->
+            npc.id to NpcState(
+                id = npc.id,
+                name = npc.name,
+                role = npc.role,
+                faction = npc.faction,
+            )
+        }
+        val openingScene = pack.opening?.scene.orEmpty()
+        val unlocked = pack.places
+            .filter { openingScene.contains(it.name) || openingScene.contains(it.id) }
+            .map { it.id }
+            .ifEmpty { if (openingScene.isBlank()) pack.places.take(1).map { it.id } else emptyList() }
+        val quests = if (path?.goal.isNullOrBlank()) {
+            emptyList()
+        } else {
+            listOf(QuestState(id = "main", title = path.goal, status = "active", objective = path.goal))
+        }
 
         return GameState(
             name = setup.name.trim(),
@@ -86,6 +106,9 @@ object GameEngine {
             goal = path?.goal.orEmpty(),
             note = setup.note,
             title = path?.name ?: "初入此界",
+            quests = quests,
+            npcs = npcs,
+            unlockedPlaces = unlocked,
         )
     }
 
@@ -173,6 +196,96 @@ object GameEngine {
         val flags = state.flags.toMutableMap()
         flags.putAll(resp.flags)
 
+        val quests = state.quests.toMutableList()
+        for (u in resp.quests) {
+            val id = u.id.trim()
+            if (id.isBlank()) continue
+            val idx = quests.indexOfFirst { it.id == id }
+            val old = quests.getOrNull(idx)
+            val status = u.status.ifBlank { old?.status ?: "active" }
+            val merged = QuestState(
+                id = id,
+                title = u.title.ifBlank { old?.title ?: id }.take(40),
+                status = status,
+                objective = u.objective.ifBlank { old?.objective.orEmpty() }.take(80),
+                note = u.note.ifBlank { old?.note.orEmpty() }.take(80),
+            )
+            if (idx >= 0) quests[idx] = merged else quests += merged
+            logs += when {
+                old == null -> "新任务 ${merged.title}"
+                old.status != "done" && status == "done" -> "任务完成 ${merged.title}"
+                old.status != "failed" && status == "failed" -> "任务失败 ${merged.title}"
+                else -> "任务更新 ${merged.title}"
+            }
+        }
+
+        val npcs = state.npcs.toMutableMap()
+        pack.npcs.forEach { npc ->
+            if (npc.id !in npcs) {
+                npcs[npc.id] = NpcState(
+                    id = npc.id,
+                    name = npc.name,
+                    role = npc.role,
+                    faction = npc.faction,
+                )
+            }
+        }
+        fun mergeNpc(rawId: String, apply: (NpcState) -> NpcState) {
+            val base = pack.npc(rawId)
+            val id = base?.id ?: rawId.trim()
+            if (id.isBlank()) return
+            val old = npcs[id] ?: NpcState(
+                id = id,
+                name = base?.name ?: id,
+                role = base?.role.orEmpty(),
+                faction = base?.faction.orEmpty(),
+            )
+            npcs[id] = apply(old)
+        }
+        for (u in resp.npcs) {
+            mergeNpc(u.id) { old ->
+                old.copy(
+                    name = old.name.ifBlank { pack.npc(u.id)?.name ?: u.id },
+                    location = u.location.ifBlank { old.location },
+                    attitude = u.attitude.ifBlank { old.attitude },
+                    note = u.note.ifBlank { old.note },
+                    alive = u.alive ?: old.alive,
+                    lastSeen = resp.time ?: state.timeLabel,
+                )
+            }
+            val display = npcs[pack.npc(u.id)?.id ?: u.id]?.name ?: u.id
+            logs += "人物 $display 状态更新"
+        }
+        for (key in resp.relations.keys) {
+            mergeNpc(key) { old -> old.copy(lastSeen = resp.time ?: state.timeLabel) }
+        }
+
+        val newLocation = resp.scene?.takeIf { it.isNotBlank() } ?: state.location
+        val unlocked = state.unlockedPlaces.toMutableList()
+        fun unlockPlace(raw: String) {
+            val q = raw.trim().removePrefix("+").trim()
+            if (q.isBlank()) return
+            val place = pack.places.firstOrNull {
+                it.id == q || it.name == q || q.contains(it.name) || q.contains(it.id)
+            }
+            val id = place?.id ?: q
+            if (id !in unlocked) {
+                unlocked += id
+                logs += "发现地点 ${place?.name ?: id}"
+            }
+        }
+        resp.places.forEach(::unlockPlace)
+        pack.places.filter { newLocation.contains(it.name) || newLocation.contains(it.id) }
+            .forEach { unlockPlace(it.id) }
+
+        val timeline = if (resp.narr.isNotBlank()) {
+            val time = resp.time ?: state.timeLabel
+            val scene = resp.scene ?: newLocation
+            (state.timeline + "$time·$scene｜${resp.narr.take(60)}").takeLast(16)
+        } else {
+            state.timeline
+        }
+
         // 高负荷类数值自动追加 / 解除状态
         pack.stats.filter { it.highIsBad }.forEach { def ->
             val cur = values[def.key] ?: return@forEach
@@ -216,9 +329,13 @@ object GameEngine {
             relations = relations,
             flags = flags,
             timeLabel = resp.time?.takeIf { it.isNotBlank() } ?: state.timeLabel,
-            location = resp.scene?.takeIf { it.isNotBlank() } ?: state.location,
+            location = newLocation,
             goal = resp.goal?.takeIf { it.isNotBlank() } ?: state.goal,
             deathReason = deathReason,
+            quests = quests,
+            npcs = npcs,
+            unlockedPlaces = unlocked.distinct(),
+            timeline = timeline,
         )
         return ApplyResult(newState, logs, ending, death)
     }
@@ -267,6 +384,42 @@ object GameEngine {
         }
         if (state.inventory.isNotEmpty()) {
             sb.append("|inv=").append(state.inventory.joinToString("、") { "${it.name}x${it.qty}" })
+        }
+        val activeQuests = state.quests.filter { it.status == "active" }.take(5)
+        if (activeQuests.isNotEmpty()) {
+            sb.append("|quest=").append(
+                activeQuests.joinToString("；") {
+                    buildString {
+                        append(it.id).append(':').append(it.title.take(30))
+                        if (it.objective.isNotBlank() && it.objective != it.title) {
+                            append('>').append(it.objective.take(40))
+                        }
+                    }
+                }
+            )
+        }
+        if (state.npcs.isNotEmpty()) {
+            val runtime = state.npcs.values
+                .filter { it.lastSeen.isNotBlank() || it.location.isNotBlank() || it.attitude.isNotBlank() }
+                .take(6)
+            if (runtime.isNotEmpty()) {
+                sb.append("|npc=").append(
+                    runtime.joinToString("；") { npc ->
+                        buildString {
+                            append(npc.name.ifBlank { npc.id })
+                            val favor = state.relations[npc.id]
+                            if (favor != null) append(':').append(favor)
+                            if (npc.location.isNotBlank()) append('@').append(npc.location.take(20))
+                            if (npc.attitude.isNotBlank()) append('(').append(npc.attitude.take(16)).append(')')
+                            if (!npc.alive) append(" 已死亡")
+                        }
+                    }
+                )
+            }
+        }
+        if (state.unlockedPlaces.isNotEmpty()) {
+            val names = state.unlockedPlaces.take(10).map { id -> pack.places.firstOrNull { it.id == id }?.name ?: id }
+            sb.append("|known=").append(names.joinToString("、"))
         }
         if (state.goal.isNotBlank()) sb.append("|goal=").append(state.goal)
         if (state.flags.isNotEmpty()) {

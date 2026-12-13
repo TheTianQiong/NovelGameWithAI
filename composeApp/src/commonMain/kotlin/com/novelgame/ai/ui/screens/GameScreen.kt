@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Edit
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Settings
@@ -106,7 +108,7 @@ import com.novelgame.ai.ui.theme.parseColor
 import com.novelgame.ai.ui.theme.palette
 import kotlinx.coroutines.launch
 
-private enum class GameModal { Status, Inventory, Relations, Map, Saves, Help, Menu }
+private enum class GameModal { Status, Quests, Inventory, Relations, Map, Saves, Help, Menu }
 
 @Composable
 fun GameScreen() {
@@ -123,7 +125,10 @@ fun GameScreen() {
     var usageOverview by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(session) { session.startIfNeeded() }
+    LaunchedEffect(session) {
+        session.startIfNeeded()
+        session.prewarmIfNeeded()
+    }
 
     val itemCount = (if (session.showOpening) 1 else 0) +
         session.save.turns.size +
@@ -143,6 +148,18 @@ fun GameScreen() {
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 1000.dp
+        val dock = app.settings.panelDock
+        val side = when (dock) {
+            "left" -> "left"
+            "right" -> "right"
+            "auto" -> if (wide) "right" else null
+            else -> null
+        }
+        val strip = when (dock) {
+            "top" -> "top"
+            "bottom" -> "bottom"
+            else -> null
+        }
         Column(Modifier.fillMaxSize()) {
             GameTopBar(
                 session = session,
@@ -155,33 +172,36 @@ fun GameScreen() {
             if (!wide) {
                 CompactUsageStrip(session.save.usage, p) { usageOverview = true }
             }
-            if (wide) {
+            if (side != null) {
                 Row(Modifier.weight(1f).fillMaxWidth()) {
-                    if (horizontal) {
-                        HorizontalGameFeed(session, p, Modifier.weight(1f), onOpen = { modal = it }, onShowUsage = { usageTurn = it })
-                    } else {
-                        GameFeed(session, p, listState, Modifier.weight(1f), onOpen = { modal = it }, onShowUsage = { usageTurn = it })
+                    if (side == "left") {
+                        if (wide) {
+                            GameSidebar(session, p, left = true)
+                        } else {
+                            GameInfoRail(session, p) { modal = it }
+                        }
                     }
-                    Column(
-                        Modifier
-                            .width(320.dp)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState())
-                            .padding(end = 12.dp, top = 2.dp, bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        StatusCard(pack, session.state, p)
-                        RelationsPanel(pack, session.state, p)
-                        InventoryPanel(session.state, p)
-                        SessionStatsPanel(p, session.save.turns.size, session.save.usage)
+                    GameFeedPane(
+                        session, p, listState, horizontal, Modifier.weight(1f),
+                        onOpen = { modal = it },
+                        onShowUsage = { usageTurn = it },
+                    )
+                    if (side == "right") {
+                        if (wide) {
+                            GameSidebar(session, p, left = false)
+                        } else {
+                            GameInfoRail(session, p) { modal = it }
+                        }
                     }
                 }
             } else {
-                if (horizontal) {
-                    HorizontalGameFeed(session, p, Modifier.weight(1f), onOpen = { modal = it }, onShowUsage = { usageTurn = it })
-                } else {
-                    GameFeed(session, p, listState, Modifier.weight(1f), onOpen = { modal = it }, onShowUsage = { usageTurn = it })
-                }
+                if (strip == "top") GameInfoStrip(session, p) { modal = it }
+                GameFeedPane(
+                    session, p, listState, horizontal, Modifier.weight(1f),
+                    onOpen = { modal = it },
+                    onShowUsage = { usageTurn = it },
+                )
+                if (strip == "bottom") GameInfoStrip(session, p) { modal = it }
             }
             GameInputBar(session, pack, p) { modal = it }
         }
@@ -247,6 +267,113 @@ private fun UsageOverviewModal(
         UsageRow("估算节省", "${usage.savedEstimate} tok", p)
         Spacer(Modifier.height(8.dp))
         HintText("缓存命中率 = 缓存命中 Token / 可缓存输入 Token。每个回合卡片右上角的用量文字可点击查看该回合明细。", p)
+    }
+}
+
+@Composable
+private fun GameFeedPane(
+    session: GameSession,
+    p: Palette,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    horizontal: Boolean,
+    modifier: Modifier,
+    onOpen: (GameModal) -> Unit,
+    onShowUsage: (GameTurn) -> Unit,
+) {
+    if (horizontal) {
+        HorizontalGameFeed(session, p, modifier, onOpen = onOpen, onShowUsage = onShowUsage)
+    } else {
+        GameFeed(session, p, listState, modifier, onOpen = onOpen, onShowUsage = onShowUsage)
+    }
+}
+
+@Composable
+private fun GameSidebar(session: GameSession, p: Palette, left: Boolean) {
+    Column(
+        Modifier
+            .width(320.dp)
+            .fillMaxHeight()
+            .verticalScroll(rememberScrollState())
+            .padding(
+                start = if (left) 12.dp else 0.dp,
+                end = if (left) 0.dp else 12.dp,
+                top = 2.dp,
+                bottom = 12.dp,
+            ),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        StatusCard(session.pack, session.state, p)
+        RelationsPanel(session.pack, session.state, p)
+        InventoryPanel(session.state, p)
+        SessionStatsPanel(p, session.save.turns.size, session.save.usage)
+    }
+}
+
+@Composable
+private fun GameInfoStrip(session: GameSession, p: Palette, onOpen: (GameModal) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(p.panel.copy(alpha = 0.9f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Place, contentDescription = null, tint = p.accentBright, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(5.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                session.state.location.ifBlank { "未知之地" },
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                session.state.timeLabel.ifBlank { "时间未定" },
+                style = MaterialTheme.typography.labelSmall,
+                color = p.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        session.pack.stats.take(2).forEach { def ->
+            Text(
+                "${def.label.take(2)} ${session.state.values[def.key] ?: 0}",
+                style = MaterialTheme.typography.labelSmall,
+                color = parseColor(def.color, p.accentBright),
+            )
+            Spacer(Modifier.width(5.dp))
+        }
+        IconAction(Icons.Outlined.Person, "状态", p) { onOpen(GameModal.Status) }
+        IconAction(Icons.Outlined.Checklist, "任务", p) { onOpen(GameModal.Quests) }
+        IconAction(Icons.Outlined.Map, "地图", p) { onOpen(GameModal.Map) }
+    }
+}
+
+@Composable
+private fun GameInfoRail(session: GameSession, p: Palette, onOpen: (GameModal) -> Unit) {
+    Column(
+        Modifier
+            .width(50.dp)
+            .fillMaxHeight()
+            .background(p.panel.copy(alpha = 0.8f))
+            .padding(vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        IconAction(Icons.Outlined.Person, "状态", p) { onOpen(GameModal.Status) }
+        IconAction(Icons.Outlined.Checklist, "任务", p) { onOpen(GameModal.Quests) }
+        IconAction(Icons.Outlined.Map, "地图", p) { onOpen(GameModal.Map) }
+        Spacer(Modifier.weight(1f))
+        session.pack.stats.take(2).forEach { def ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(def.label.take(1), style = MaterialTheme.typography.labelSmall, color = p.muted)
+                Text(
+                    (session.state.values[def.key] ?: 0).toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = parseColor(def.color, p.accentBright),
+                )
+            }
+        }
     }
 }
 
@@ -833,7 +960,11 @@ private fun StreamingCard(session: GameSession, p: Palette) {
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    if (preview.isBlank()) "正在生成剧情…" else "接收中，完成后结算数值…",
+                    when {
+                        preview.isNotBlank() -> "接收中，完成后结算数值…"
+                        session.app.settings.outputMode == "whole" -> "正在生成完整回复，完成后一次性显示…"
+                        else -> "正在生成剧情…"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = p.muted,
                 )
@@ -895,8 +1026,11 @@ private fun GameInputBar(
 ) {
     val app = LocalApp.current
     val focus = remember { FocusRequester() }
-    val commands = remember(pack.id) {
-        if (pack.commands.isNotEmpty()) pack.commands else defaultCommands()
+    val commands = remember(pack.id, pack.commands) {
+        val base = if (pack.commands.isNotEmpty()) pack.commands else defaultCommands()
+        if (base.none { it.action == "local:quests" || it.action == "local:quest" }) {
+            base + QuickAction("任务", "local:quests")
+        } else base
     }
     fun send() {
         val text = session.draft
@@ -907,6 +1041,7 @@ private fun GameInputBar(
     fun handle(cmd: QuickAction) {
         when (cmd.action) {
             "local:status" -> onOpen(GameModal.Status)
+            "local:quests", "local:quest" -> onOpen(GameModal.Quests)
             "local:inventory" -> onOpen(GameModal.Inventory)
             "local:relations" -> onOpen(GameModal.Relations)
             "local:map" -> onOpen(GameModal.Map)
@@ -995,6 +1130,7 @@ private fun GameInputBar(
 
 private fun defaultCommands(): List<QuickAction> = listOf(
     QuickAction("面板", "local:status"),
+    QuickAction("任务", "local:quests"),
     QuickAction("背包", "local:inventory"),
     QuickAction("关系", "local:relations"),
     QuickAction("地图", "local:map"),
@@ -1020,6 +1156,9 @@ private fun GameModalHost(
             Spacer(Modifier.height(12.dp))
             InventoryPanel(session.state, p)
         }
+        GameModal.Quests -> Modal("任务", p, onClose) {
+            QuestPanel(session.state, p)
+        }
         GameModal.Inventory -> Modal("背包", p, onClose) {
             InventoryPanel(session.state, p)
         }
@@ -1039,6 +1178,7 @@ private fun GameModalHost(
         }
         GameModal.Menu -> Modal("菜单", p, onClose, accent = p.accentBright) {
             MenuRow("状态与关系", "查看当前数值、异常与好感", Icons.Outlined.Person, p) { onSwitch(GameModal.Status) }
+            MenuRow("任务", "进行中、已完成与失败的任务", Icons.Outlined.Checklist, p) { onSwitch(GameModal.Quests) }
             MenuRow("背包", "查看物品", Icons.Outlined.Inventory2, p) { onSwitch(GameModal.Inventory) }
             MenuRow("存档 / 读档", "本地保存，或读取其他存档", Icons.Outlined.Save, p) { onSwitch(GameModal.Saves) }
             MenuRow("地图", "查看已探索地点与危险等级", Icons.Outlined.Map, p) { onSwitch(GameModal.Map) }

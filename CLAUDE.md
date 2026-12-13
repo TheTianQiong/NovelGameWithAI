@@ -52,8 +52,15 @@ Wasm build needs Binaryen; root build.gradle.kts points its download at `ghfast.
 - **Density and font scale share LocalDensity.** `RealmTheme` scales dp with `uiScale`
   and sp with `fontSize`; don't reintroduce fixed typography scaling.
 - **Version comes from BuildInfo.kt.** Format `major.minor.patch(YYYYMMDDNN)`, e.g.
-  `0.4.2(2026121202)`. Keep Android versionName/versionCode, desktop packageVersion,
+  `0.5.0(2026121301)`. Keep Android versionName/versionCode, desktop packageVersion,
   logs, About and `release/Xujie-<version>-<build>-*` artifact names in sync.
+- **Quests, NPC runtime state, timeline and place discovery live in GameState.** AI only
+  sends deltas via q/k/z; GameEngine merges, caps and persists. Never let the AI rewrite
+  the full list.
+- **History must include player actions.** PromptBuilder alternates user action and
+  assistant raw JSON for recent turns; omitting user turns breaks continuity.
+- **Keep cacheable prefixes stable.** System prompt is static; prewarm uses the same
+  prompt. Cap quests/NPCs/timeline/lore; Anthropic system uses `cache_control`.
 - **Updates come from GitHub Releases.** `UpdateService` filters stable/beta, compares
   semver + build code, and optionally prefixes API/page/asset URLs with an accelerator.
   Release assets must keep platform names: `*android*.apk`, `*windows*.zip`, `*web*.zip`.
@@ -80,9 +87,9 @@ commonTest:       parser/engine/crypto/pack tests
 
 ## Testing / verification
 
-- `desktopTest` (27 tests) covers parser, engine clamps/death/items, SHA-256 vectors, pack
-  validity, WebDAV auto-MKCOL, OkHttp MKCOL/SSE, settings-sync and logging redaction, and
-  OpenAI/DeepSeek cache-usage parsing.
+- `desktopTest` (31 tests) covers parser, engine clamps/death/items, quests/NPCs/places/
+  timeline, SHA-256 vectors, pack validity, WebDAV auto-MKCOL, OkHttp MKCOL/SSE,
+  settings-sync and logging redaction, update selection, and cache-usage parsing.
 - Web needs a local HTTP server with `.wasm` MIME; CORS is required for AI APIs.
 - Chinese fonts are Noto Sans SC and Noto Serif SC subsets in `composeResources/font/`;
   keep the OFL license files.

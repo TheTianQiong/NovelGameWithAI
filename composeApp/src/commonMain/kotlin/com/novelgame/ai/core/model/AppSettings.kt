@@ -71,6 +71,10 @@ data class AppSettings(
     val contextTurns: Int = 8,
     val autoSummarize: Boolean = true,
     val summarizeEvery: Int = 12,
+    /** 开局用同一段固定提示词预热服务商前缀缓存。 */
+    val prewarmCache: Boolean = true,
+    /** stream=逐字流式；whole=完成后整段显示 */
+    val outputMode: String = "stream",
     /** system | light | dark */
     val themeMode: String = "system",
     /** world | neon | jade | paper | minimal */
@@ -87,6 +91,8 @@ data class AppSettings(
     val settingsAnimations: Boolean = true,
     /** 主页世界包列表是否收起 */
     val worldPacksCollapsed: Boolean = false,
+    /** auto | left | right | top | bottom —— 游戏信息栏停靠位置 */
+    val panelDock: String = "auto",
     val update: UpdateSettings = UpdateSettings(),
     val cloud: CloudSettings = CloudSettings(),
     val acceptedLocalOnly: Boolean = false,

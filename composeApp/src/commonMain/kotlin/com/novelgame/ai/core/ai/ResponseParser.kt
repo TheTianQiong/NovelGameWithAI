@@ -1,6 +1,8 @@
 package com.novelgame.ai.core.ai
 
 import com.novelgame.ai.core.model.GameOption
+import com.novelgame.ai.core.model.NpcUpdate
+import com.novelgame.ai.core.model.QuestUpdate
 import com.novelgame.ai.core.model.TurnResponse
 import com.novelgame.ai.core.model.WorldPack
 import com.novelgame.ai.core.util.AppJson
@@ -39,6 +41,11 @@ object ResponseParser {
             val items = obj.opt("i", "items", "inventory").toStringList()
             val info = obj.opt("x", "info", "hint", "hints").toStringList()
             val flags = obj.opt("f", "flags").toStringMap()
+            val quests = obj.opt("q", "quests").toQuestUpdates()
+            val npcs = obj.opt("k", "npcs", "npc").toNpcUpdates()
+            val places = obj.opt("z", "places", "unlock").toStringList()
+                .map { it.removePrefix("+").trim() }
+                .filter { it.isNotBlank() }
             val ending = obj.str("e", "ending", "end")
             val panel = (obj.str("p", "panel") ?: "normal").lowercase().let {
                 if (it in setOf("normal", "combat", "hack", "market", "relation", "explore", "ending")) it else "normal"
@@ -60,6 +67,9 @@ object ResponseParser {
                 goal = obj.str("g", "goal", "main"),
                 ending = ending,
                 raw = raw.trim(),
+                quests = quests,
+                npcs = npcs,
+                places = places,
             )
         }.getOrElse { fallback(raw) }
     }
@@ -181,6 +191,78 @@ object ResponseParser {
     private fun JsonElement?.toStringMap(): Map<String, String> {
         val obj = this as? JsonObject ?: return emptyMap()
         return obj.mapNotNull { (k, v) -> v.asText()?.let { k to it } }.toMap()
+    }
+
+    private fun JsonElement?.toQuestUpdates(): List<QuestUpdate> {
+        val arr = this as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { el ->
+            when (el) {
+                is JsonArray -> {
+                    val first = el.getOrNull(0)?.asText()?.trim() ?: return@mapNotNull null
+                    if (first.startsWith("-")) {
+                        val id = first.removePrefix("-").trim()
+                        if (id.isBlank()) null else QuestUpdate(id, status = "done")
+                    } else {
+                        QuestUpdate(
+                            id = first,
+                            title = el.getOrNull(1)?.asText().orEmpty().take(40),
+                            status = normalizeQuestStatus(el.getOrNull(2)?.asText().orEmpty()),
+                            objective = el.getOrNull(3)?.asText().orEmpty().take(80),
+                            note = el.getOrNull(4)?.asText().orEmpty().take(80),
+                        )
+                    }
+                }
+                is JsonObject -> {
+                    val id = el.str("id", "i") ?: return@mapNotNull null
+                    QuestUpdate(
+                        id = id,
+                        title = el.str("t", "title", "name").orEmpty().take(40),
+                        status = normalizeQuestStatus(el.str("s", "status", "state").orEmpty()),
+                        objective = el.str("o", "objective", "goal").orEmpty().take(80),
+                        note = el.str("n", "note").orEmpty().take(80),
+                    )
+                }
+                else -> null
+            }
+        }.take(12)
+    }
+
+    private fun JsonElement?.toNpcUpdates(): List<NpcUpdate> {
+        val arr = this as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { el ->
+            when (el) {
+                is JsonArray -> {
+                    val id = el.getOrNull(0)?.asText()?.trim() ?: return@mapNotNull null
+                    if (id.isBlank()) return@mapNotNull null
+                    val state = el.getOrNull(4)?.asText().orEmpty()
+                    NpcUpdate(
+                        id = id,
+                        location = el.getOrNull(1)?.asText().orEmpty().take(40),
+                        attitude = el.getOrNull(2)?.asText().orEmpty().take(40),
+                        note = el.getOrNull(3)?.asText().orEmpty().take(80),
+                        alive = if (state.isBlank()) null else !(state.contains("死") || state.equals("dead", true)),
+                    )
+                }
+                is JsonObject -> {
+                    val id = el.str("id", "i", "n") ?: return@mapNotNull null
+                    val state = el.str("state", "s").orEmpty()
+                    NpcUpdate(
+                        id = id,
+                        location = el.str("l", "loc", "location").orEmpty().take(40),
+                        attitude = el.str("a", "attitude", "mood").orEmpty().take(40),
+                        note = el.str("note", "d", "desc").orEmpty().take(80),
+                        alive = if (state.isBlank()) null else !(state.contains("死") || state.equals("dead", true)),
+                    )
+                }
+                else -> null
+            }
+        }.take(12)
+    }
+
+    private fun normalizeQuestStatus(raw: String): String = when (raw.trim().lowercase()) {
+        "done", "complete", "completed", "完成", "已完成" -> "done"
+        "failed", "fail", "失败", "已失败" -> "failed"
+        else -> "active"
     }
 
     private fun JsonElement.asText(): String? = when (this) {

@@ -39,8 +39,11 @@ object PromptBuilder {
             p 面板 normal/combat/hack/market/relation/explore/ending
             x 附加情报(可选,≤2条; 敌情/危险提示放这里)
             m 长期记忆(仅关键事件,≤30字)  f 标记(可选)
+            q 任务变化 [["id","标题","active|done|failed","目标"]]；仅变化时输出
+            k NPC状态变化 [["id或姓名","所在地","态度","备注","alive|dead"]]；仅变化时输出
+            z 新地点 ["+地点id或名称"]；进入/发现新区域时输出
             g 主线提示(仅变化时)  e 结局(仅死亡或通关时)
-            示例：{"t":"第三周·雨夜","s":"下城区","n":"雨水混着机油滴落，铁蛇的打手堵住巷口。","o":[["risk","强行突破"],["safe","绕路回安全屋"],["relation","报出凯的名字"]],"d":{"hp":-6},"x":["对方三人，Lv4"],"m":"铁蛇已盯上你"}
+            示例：{"t":"第三周·雨夜","s":"下城区","n":"雨水混着机油滴落，铁蛇的打手堵住巷口。","o":[["risk","强行突破"],["safe","绕路回安全屋"],["relation","报出凯的名字"]],"d":{"hp":-6},"k":[["kai","下城区","警惕","被铁蛇追债"]],"q":[["debt","还清铁蛇欠款","active","三日内凑齐"]],"x":["对方三人，Lv4"],"m":"铁蛇已盯上你"}
             """.trimIndent()
         )
         sb.append("\n\n")
@@ -145,6 +148,9 @@ object PromptBuilder {
         val start = maxOf(save.summarizedTurns, save.turns.size - contextTurns.coerceIn(2, 30))
         val recent = save.turns.drop(start)
         for (turn in recent) {
+            if (turn.player.isNotBlank()) {
+                messages += ChatMessage("user", turn.player.take(160))
+            }
             val raw = turn.response?.raw?.takeIf { it.isNotBlank() }?.let { extractJsonObject(it) ?: it } ?: turn.raw
             if (raw.isNotBlank()) messages += ChatMessage("assistant", raw.take(1600))
         }
@@ -159,6 +165,11 @@ object PromptBuilder {
         if (save.summary.isNotBlank()) sb.append("【前情档案】").append(save.summary.take(400)).append('\n')
         if (save.memories.isNotEmpty()) {
             sb.append("【长期记忆】").append(save.memories.takeLast(15).joinToString("；")).append('\n')
+        }
+        if (save.state.timeline.isNotEmpty()) {
+            sb.append("【事件时间线】")
+            sb.append(save.state.timeline.takeLast(5).joinToString("；"))
+            sb.append('\n')
         }
         val lore = relevantLore(pack, action, save)
         if (lore.isNotEmpty()) {

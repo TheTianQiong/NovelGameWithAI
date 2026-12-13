@@ -1,5 +1,6 @@
 package com.novelgame.ai
 
+import com.novelgame.ai.core.ai.AnthropicClient
 import com.novelgame.ai.core.ai.ChatMessage
 import com.novelgame.ai.core.ai.OpenAiClient
 import com.novelgame.ai.core.model.ProviderConfig
@@ -8,6 +9,7 @@ import com.novelgame.ai.core.net.HttpTransport
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class CacheUsageTest {
     @Test
@@ -46,6 +48,42 @@ class CacheUsageTest {
         assertEquals(20, result.completionTokens)
         assertEquals(60, result.cachedTokens)
         assertEquals(100, result.cacheInputTokens)
+    }
+
+    @Test
+    fun anthropicSystemUsesEphemeralCacheControl() = runBlocking {
+        var requestBody = ""
+        val http = object : HttpTransport {
+            override suspend fun request(
+                method: String,
+                url: String,
+                headers: Map<String, String>,
+                body: String?,
+                onChunk: ((String) -> Unit)?,
+            ): HttpResult {
+                requestBody = body.orEmpty()
+                return HttpResult(
+                    200,
+                    """{"content":[{"type":"text","text":"{\"n\":\"x\"}"}],"usage":{"input_tokens":10,"output_tokens":2}}""",
+                )
+            }
+        }
+        val cfg = ProviderConfig(
+            id = "claude",
+            name = "Claude",
+            kind = "anthropic",
+            baseUrl = "https://api.anthropic.com",
+            apiKey = "key",
+            model = "claude",
+            jsonMode = false,
+            stream = false,
+        )
+        AnthropicClient(http).chat(
+            cfg,
+            listOf(ChatMessage("system", "固定世界规则"), ChatMessage("user", "行动")),
+        ) {}
+        assertTrue(requestBody.contains("cache_control"))
+        assertTrue(requestBody.contains("ephemeral"))
     }
 
     @Test

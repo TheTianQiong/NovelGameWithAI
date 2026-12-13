@@ -5,6 +5,7 @@ import com.novelgame.ai.core.net.HttpTransport
 import com.novelgame.ai.core.util.AppJson
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -28,14 +29,51 @@ internal class AnthropicClient(private val http: HttpTransport) {
             put("max_tokens", cfg.maxTokens)
             put("temperature", cfg.temperature)
             put("stream", cfg.stream)
-            if (system.isNotBlank()) put("system", system)
+            if (system.isNotBlank()) {
+                // 显式缓存系统提示词前缀；Anthropic 需要 cache_control 才会启用前缀缓存
+                put(
+                    "system",
+                    JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("type", "text")
+                                put("text", system)
+                                put(
+                                    "cache_control",
+                                    buildJsonObject { put("type", "ephemeral") },
+                                )
+                            }
+                        )
+                    ),
+                )
+            }
+            val lastAssistant = dialogue.indexOfLast { it.role == "assistant" }
             put(
                 "messages",
                 JsonArray(
-                    dialogue.map { m ->
+                    dialogue.mapIndexed { index, m ->
                         buildJsonObject {
                             put("role", if (m.role == "assistant") "assistant" else "user")
-                            put("content", m.content)
+                            if (index == lastAssistant) {
+                                // 在最近一条 AI 回复末尾再设一个断点，缓存完整历史前缀
+                                put(
+                                    "content",
+                                    JsonArray(
+                                        listOf(
+                                            buildJsonObject {
+                                                put("type", "text")
+                                                put("text", m.content)
+                                                put(
+                                                    "cache_control",
+                                                    buildJsonObject { put("type", "ephemeral") },
+                                                )
+                                            }
+                                        )
+                                    ),
+                                )
+                            } else {
+                                put("content", JsonPrimitive(m.content))
+                            }
                         }
                     }
                 )

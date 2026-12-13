@@ -2,7 +2,7 @@
 
 由你自己的 AI 驱动的三端文字游戏平台。网页端 + Windows 桌面端 + 安卓端，一套 Kotlin 代码，桌面与手机端使用 Skia 原生渲染，不使用 Electron / WebView。
 
-> 当前版本：`0.4.2(2026121202)` · 桌面 / 安卓 / WebAssembly 三端可编译运行
+> 当前版本：`0.5.0(2026121301)` · 桌面 / 安卓 / WebAssembly 三端可编译运行
 >
 > GitHub：<https://github.com/TheTianQiong/NovelGameWithAI>
 
@@ -25,6 +25,10 @@
 ![更新检查](docs/screenshots/update.png)
 
 ![手机端横向阅读](docs/screenshots/game-mobile.png)
+
+![任务面板](docs/screenshots/quests.png)
+
+![地图迷雾](docs/screenshots/map.png)
 
 ## 为什么省 Token
 
@@ -58,6 +62,12 @@
 - **主页可收起**：世界包列表支持折叠，存档区在窄屏使用等宽整页横向轮播，桌面使用等宽横向列表。
 - **AI 配置引导**：AI 服务页内置三步教程与常用平台 API Key 快速跳转链接。
 - **更新检查**：从 GitHub Releases 检查正式版 / 测试版，启动时自动检查（12 小时一次），支持国内加速前缀与一键打开下载包。
+- **剧情一致性**：本地保存任务、NPC 状态、事件时间线与已解锁地点；历史按「玩家行动 → AI JSON」完整回放，减少人物和事件前后矛盾。
+- **任务面板**：随时查看全部进行中 / 已完成 / 失败任务。
+- **地图迷雾**：当前位置用人物头像标记；未解锁区域模糊加锁，进入新区域后自动解锁。
+- **信息栏停靠**：信息条可固定在自动 / 上方 / 下方 / 左侧 / 右侧。
+- **缓存预热**：新开局可先预热固定提示词前缀；Anthropic 显式启用 `cache_control`，并压缩任务/NPC/时间线上下文。
+- **输出方式**：可切换「逐字输出」与「整段显示」；整段模式等待完整回复后一次性出现，适合长段落或慢网络。
 - **Token 账本**：每局与每回合分别记录输入、输出、缓存命中与命中率；兼容 OpenAI、DeepSeek、Anthropic、Gemini 的缓存字段。
 - **运行日志**：记录启动环境、导航、存档、AI 请求耗时与错误；可在设置中筛选、搜索、复制诊断报告，自动脱敏 API Key。
 - **安卓原生细节**：边到边显示并避开状态栏 / 导航栏，支持系统返回键、边缘返回与预测性返回。
@@ -135,18 +145,18 @@ WIX_PATH=C:/path/to/wix311 ./gradlew :composeApp:createDistributable \
 
 ## 版本与产物命名
 
-版本格式统一为 `主.次.修订(YYYYMMDDNN)`，例如 `0.4.2(2026121202)`：
+版本格式统一为 `主.次.修订(YYYYMMDDNN)`，例如 `0.5.0(2026121301)`：
 
 - `0` 主版本，`4` 次版本，`1` 修订 / 编译次数
-- `20261212` 为构建日期，`01` 为当天第几个构建
+- `20261213` 为构建日期，`01` 为当天第几个构建
 - 版本唯一来源：`composeApp/src/commonMain/kotlin/com/novelgame/ai/core/BuildInfo.kt`
 
 `scripts/build_all.ps1` 会读取该文件并输出带版本号的产物：
 
 ```
-release/Xujie-0.4.2-2026121202-android-debug.apk
-release/Xujie-0.4.2-2026121202-web.zip
-release/Xujie-0.4.2-2026121202-windows-x64.zip
+release/Xujie-0.5.0-2026121301-android-debug.apk
+release/Xujie-0.5.0-2026121301-web.zip
+release/Xujie-0.5.0-2026121301-windows-x64.zip
 ```
 
 ## 目录

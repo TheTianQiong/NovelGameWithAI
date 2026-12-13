@@ -419,7 +419,13 @@ private fun AiTab(p: Palette) {
             valueLabel = { it.toInt().toString() },
         )
         SettingSwitch("启用 JSON 模式", d.jsonMode, { draft = d.copy(jsonMode = it) }, p, "若服务商不支持会自动降级重试")
-        SettingSwitch("流式输出", d.stream, { draft = d.copy(stream = it) }, p, "逐字显示叙事；关闭后一次性返回")
+        SettingSwitch(
+            "流式输出",
+            d.stream,
+            { draft = d.copy(stream = it) },
+            p,
+            "服务商层开关；实际显示方式以「上下文 · 输出方式」为准",
+        )
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             PrimaryButton("保存配置", p) {
@@ -623,6 +629,27 @@ private fun AppearanceTab(p: Palette) {
         }
     }
 
+    NeonPanel(p, title = "信息栏停靠", accent = p.blue) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(
+                "auto" to "自动",
+                "top" to "上方",
+                "bottom" to "下方",
+                "left" to "左侧",
+                "right" to "右侧",
+            ).forEach { (id, label) ->
+                Pill(label, p.blue, p, filled = settings.panelDock == id, onClick = {
+                    app.saveSettings(app.settings.copy(panelDock = id))
+                })
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        HintText(
+            "自动：宽屏停靠右侧，窄屏隐藏。左侧/右侧为常驻侧栏，上方/下方为常驻信息条；游戏内随时可点开完整面板。",
+            p,
+        )
+    }
+
     NeonPanel(p, title = "动效", accent = p.accentBright) {
         SettingSwitch(
             "设置页进入 / 退出动画",
@@ -666,6 +693,13 @@ private fun ContextTab(p: Palette) {
             valueLabel = { it.toInt().toString() },
         )
         SettingSwitch(
+            "开局预热上下文缓存",
+            settings.prewarmCache,
+            { app.saveSettings(app.settings.copy(prewarmCache = it)) },
+            p,
+            "新开局先发一次极短请求，让服务商缓存固定提示词；后续回合更容易命中",
+        )
+        SettingSwitch(
             "显示协议原文",
             settings.showProtocolDebug,
             { app.saveSettings(app.settings.copy(showProtocolDebug = it)) },
@@ -678,6 +712,29 @@ private fun ContextTab(p: Palette) {
             p,
         )
     }
+    NeonPanel(p, title = "输出方式", accent = p.accentBright) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(
+                "stream" to "逐字输出",
+                "whole" to "整段显示",
+            ).forEach { (id, label) ->
+                Pill(label, p.accentBright, p, filled = settings.outputMode == id, onClick = {
+                    app.saveSettings(app.settings.copy(outputMode = id))
+                })
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        HintText(
+            if (settings.outputMode == "whole") {
+                "等待完整回复后一次性显示，适合阅读长段落或网络较慢时减少跳动；回合开始时不会逐字刷新。"
+            } else {
+                "AI 流式返回，叙事会逐字出现；可在生成过程中看到进度。"
+            },
+            p,
+        )
+        HintText("此选择会覆盖 AI 服务商配置里的「流式输出」开关。", p)
+    }
+
     NeonPanel(p, title = "已读剧情浏览", accent = p.blue) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("vertical" to "纵向滚动", "horizontal" to "横向翻页").forEach { (id, label) ->

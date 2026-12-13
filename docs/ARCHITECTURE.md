@@ -39,7 +39,7 @@
 ### `core/model`
 
 - `WorldPack`：世界包，包括主题、规则、数值定义、创角素材、NPC、地点、关键词设定、快捷指令、开场。
-- `GameState`：权威状态。`values` 统一存放状态 / 属性 / 资源数值；`maxMods` 存放上限修正。
+- `GameState`：权威状态。`values` 统一存放状态 / 属性 / 资源数值；`maxMods` 存放上限修正；`quests`、`npcs`、`timeline`、`unlockedPlaces` 保存任务、人物、事件与地图进度，全部随存档本地持久化。
 - `SaveGame` / `GameTurn`：存档与回合。每回合保存玩家输入、结构化响应、原始输出、输入 / 输出 / 缓存 Token、结算日志。
 - `AppSettings`：服务商、上下文策略、云同步配置，外观（模式 / 样式 / 字体 / 字号 / 界面密度）与阅读方式（纵向 / 横向）。
 - `TurnResponse`：解析后的 AI 回合结构。
@@ -62,7 +62,7 @@ AI 永远拿不到“直接改写完整状态”的权限，只能给变化量�
 - `OpenAiClient` / `AnthropicClient` / `GeminiClient`：请求构造、SSE 解析、用量提取。
 - `AiRouter`：按 `ProviderConfig.kind` 分发；测试连接使用低 Token 探针。
 
-系统提示词在一次存档中保持不变，动态状态放在**最后一条用户消息**，从而让前面的长前缀更容易命中服务商缓存。
+系统提示词在一次存档中保持不变，动态状态放在**最后一条用户消息**，从而让前面的长前缀更容易命中服务商缓存。历史同时包含玩家行动与 AI JSON；新开局可用极短请求预热前缀。Anthropic system 块与最近一条 assistant 消息带 `cache_control`，任务/NPC/时间线均设上限。
 
 ### `core/storage`
 
@@ -97,8 +97,11 @@ saves/<saveId>.json
 - 字体与密度：`LocalDensity` 同时承载字号（13–22sp）与界面密度（75%–110%），因此显式 sp、按钮、间距、卡片一起缩放；`LocalAppFont` 在无衬线、衬线、系统字体间切换。
 - 屏幕：书库、创角、游戏、设置、世界包管理、JSON 编辑器、存档。设置首页为竖向分类列表，点击进入详情；`AnimatedContent` 负责进入/退出转场，可由设置关闭。
 - 组件：状态卡、选项面板、关系面板、背包、地图、统计、模态框、输入栏、Token 明细；主要操作使用 Material 图标。
+- 输出方式：`outputMode=stream` 逐字流式；`whole` 强制非流式请求，等待完整 JSON 后一次性显示。该设置覆盖服务商层的 stream 开关。
 - 游戏阅读器：`vertical` 为连续滚动，`horizontal` 使用 `HorizontalPager` 一次显示一个回合，支持滑动、上一轮/下一轮与回到最新。每页使用稳定 key，并预加载相邻页。
-- 选择留痕：当前回合展示上一组候选；已选项高亮打勾，未选项变灰；自定义行动单独标记。流式阶段也显示同一组选择，避免等待时缺少反馈。
+- 选择留痕：选择块显示在上一轮之后；已选项高亮打勾，未选项变灰；自定义行动单独标记。流式阶段在输出卡片中即时显示。
+- 任务与地图：任务面板读取本地 `quests`；地图用人物头像标记当前位置，未解锁地点模糊加锁。
+- 信息栏停靠：`panelDock = auto/left/right/top/bottom`。宽屏左右为完整侧栏，窄屏左右为图标栏，上下为常驻状态条。
 - 书库：世界包可折叠；窄屏存档使用整页横向轮播，桌面使用等宽横向列表。
 
 桌面宽屏使用右侧状态栏；窄屏通过菜单打开状态面板。三端共用同一套 Compose UI。
@@ -115,7 +118,7 @@ saves/<saveId>.json
 
 ### 版本与产物
 
-`core/BuildInfo.kt` 是版本唯一来源，格式 `主.次.修订(YYYYMMDDNN)`，例如 `0.4.2(2026121202)`。Android `versionName`、桌面 `packageVersion`、日志与「关于」页均从这里取值；`scripts/build_all.ps1` 读取它并以 `Xujie-<版本>-<构建>-<平台>` 命名发布产物。
+`core/BuildInfo.kt` 是版本唯一来源，格式 `主.次.修订(YYYYMMDDNN)`，例如 `0.5.0(2026121301)`。Android `versionName`、桌面 `packageVersion`、日志与「关于」页均从这里取值；`scripts/build_all.ps1` 读取它并以 `Xujie-<版本>-<构建>-<平台>` 命名发布产物。
 
 ### 平台层
 

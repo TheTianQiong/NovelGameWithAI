@@ -41,6 +41,7 @@ class GameSession(
         private set
 
     private var started = false
+    private var warmed = false
     var lastAction by mutableStateOf("")
         private set
 
@@ -84,6 +85,8 @@ class GameSession(
 
             val messages = PromptBuilder.buildMessages(pack, save, action, app.settings.contextTurns)
             val rawBuilder = StringBuilder()
+            val outputStream = app.settings.outputMode == "stream"
+            val cfg = provider.copy(stream = outputStream)
             val startedAt = nowMillis()
             AppLog.info(
                 "game",
@@ -91,12 +94,14 @@ class GameSession(
                     "上下文=${app.settings.contextTurns} 行动=${action.take(120)}",
             )
             try {
-                val result = app.router.chat(provider, messages) { chunk ->
+                val result = app.router.chat(cfg, messages) { chunk ->
                     rawBuilder.append(chunk)
-                    val partial = extractPartialNarrative(rawBuilder.toString())
-                    if (partial.isNotEmpty()) streamPreview = partial
-                    val panel = partialPanel(rawBuilder)
-                    if (panel != null) streamPanel = panel
+                    if (outputStream) {
+                        val partial = extractPartialNarrative(rawBuilder.toString())
+                        if (partial.isNotEmpty()) streamPreview = partial
+                        val panel = partialPanel(rawBuilder)
+                        if (panel != null) streamPanel = panel
+                    }
                 }
 
                 val resp = ResponseParser.parse(result.text, pack)
@@ -175,6 +180,38 @@ class GameSession(
         started = true
         if (save.turns.isEmpty() && pack.opening?.narr.isNullOrBlank() && ending == null) {
             submit("开始游戏。请直接给出开场剧情与初始选项。")
+        }
+    }
+
+    /**
+     * 同一段固定系统提示词先发一次极短请求，让服务商前缀缓存提前建立。
+     * 只在新开局、有本地开场、开启设置且尚未预热时执行；不计入存档用量。
+     */
+    fun prewarmIfNeeded() {
+        if (warmed || !app.settings.prewarmCache) return
+        if (save.turns.isNotEmpty() || pack.opening?.narr.isNullOrBlank()) return
+        val provider = app.settings.active() ?: return
+        if (!provider.configured) return
+        warmed = true
+        val cfg = provider.copy(
+            maxTokens = 8,
+            temperature = 0.0,
+            jsonMode = false,
+            stream = false,
+        )
+        app.scope.launch {
+            try {
+                val messages = PromptBuilder.buildMessages(pack, save, "预热上下文，只回复 OK。", 2)
+                val started = nowMillis()
+                val res = app.router.chat(cfg, messages)
+                AppLog.info(
+                    "cache",
+                    "上下文预热完成：${nowMillis() - started}ms · ${provider.name} · " +
+                        "输入 ${res.promptTokens ?: "?"} 缓存 ${res.cachedTokens ?: "?"}",
+                )
+            } catch (e: Exception) {
+                AppLog.warn("cache", "上下文预热失败：${e.message ?: e::class.simpleName}")
+            }
         }
     }
 

@@ -1,8 +1,14 @@
 package com.novelgame.ai
 
+import com.novelgame.ai.core.ai.PromptBuilder
 import com.novelgame.ai.core.ai.ResponseParser
 import com.novelgame.ai.core.engine.GameEngine
 import com.novelgame.ai.core.model.CharacterSetup
+import com.novelgame.ai.core.model.GameTurn
+import com.novelgame.ai.core.model.NpcUpdate
+import com.novelgame.ai.core.model.SaveGame
+import com.novelgame.ai.core.model.PlaceDef
+import com.novelgame.ai.core.model.QuestUpdate
 import com.novelgame.ai.core.model.TurnResponse
 import com.novelgame.ai.core.model.WorldPack
 import com.novelgame.ai.core.model.WorldTheme
@@ -48,6 +54,17 @@ class ResponseParserTest {
         val r = ResponseParser.parse("纯文本叙事，没有 JSON。")
         assertTrue(r.narr.contains("纯文本"))
         assertTrue(r.options.isNotEmpty())
+    }
+
+    @Test
+    fun parsesQuestNpcAndPlaceUpdates() {
+        val raw = """{"n":"你发现了密道。","q":[["debt","还清欠款","active","三日内"],["-old"]],"k":[["凯","旧港","警惕","被追债"]],"z":["+old-port"]}"""
+        val r = ResponseParser.parse(raw)
+        assertEquals(2, r.quests.size)
+        assertEquals("active", r.quests[0].status)
+        assertEquals("done", r.quests[1].status)
+        assertEquals("旧港", r.npcs.first().location)
+        assertEquals("old-port", r.places.first())
     }
 
     @Test
@@ -132,6 +149,34 @@ class GameEngineTest {
         val applied = GameEngine.apply(pack, state, TurnResponse(narr = "训练", deltas = mapOf("str" to 50, "hp" to 50)))
         assertEquals(20, applied.state.values["str"])
         assertEquals(100, applied.state.values["hp"])
+    }
+
+    @Test
+    fun tracksQuestsNpcStatePlacesAndTimeline() {
+        val pack = minimalPack().copy(
+            places = listOf(PlaceDef("p1", "起点"), PlaceDef("p2", "密道")),
+        )
+        val state = GameEngine.createState(
+            pack,
+            CharacterSetup("x", "", "男", 20, "", "o1", "p1", emptyList(), mapOf("str" to 5)),
+        )
+        assertTrue(state.unlockedPlaces.contains("p1"))
+        val applied = GameEngine.apply(
+            pack,
+            state,
+            TurnResponse(
+                time = "第二日",
+                scene = "密道",
+                narr = "你推开暗门，发现一条通往旧港的密道。",
+                quests = listOf(QuestUpdate("q2", "找到密道", "active", "进入密道")),
+                npcs = listOf(NpcUpdate("n1", "密道", "警惕", "守着暗门")),
+                places = listOf("p2"),
+            ),
+        )
+        assertEquals("active", applied.state.quests.first { it.id == "q2" }.status)
+        assertEquals("密道", applied.state.npcs["n1"]?.location)
+        assertTrue(applied.state.unlockedPlaces.contains("p2"))
+        assertTrue(applied.state.timeline.any { it.contains("密道") })
     }
 }
 
@@ -269,6 +314,29 @@ class CompactStateTest {
         assertTrue(state.conditions.contains("理智过载"))
         state = GameEngine.apply(pack, state, TurnResponse(narr = "x", deltas = mapOf("sanity" to -40))).state
         assertTrue(!state.conditions.contains("理智过载"))
+    }
+}
+
+class PromptHistoryTest {
+    @Test
+    fun includesPlayerActionsAlongsideAssistantJson() {
+        val pack = minimalPack()
+        val save = SaveGame(
+            id = "s",
+            packId = "t",
+            turns = listOf(
+                GameTurn(
+                    id = 1,
+                    player = "我拔枪",
+                    raw = """{"n":"枪响。"}""",
+                    response = TurnResponse(narr = "枪响。"),
+                ),
+            ),
+        )
+        val messages = PromptBuilder.buildMessages(pack, save, "继续", 4)
+        assertTrue(messages.any { it.role == "user" && it.content == "我拔枪" })
+        assertTrue(messages.any { it.role == "assistant" && it.content.contains("枪响") })
+        assertTrue(messages.last().content.contains("继续"))
     }
 }
 
