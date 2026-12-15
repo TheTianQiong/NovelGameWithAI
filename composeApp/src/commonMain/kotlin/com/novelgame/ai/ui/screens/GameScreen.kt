@@ -1360,7 +1360,10 @@ private fun CharactersContent(pack: WorldPack, session: GameSession, p: Palette)
     var note by remember { mutableStateOf("") }
 
     val met = state.npcs.values
-        .filter { it.met || it.manual }
+        .filter {
+            it.met || it.manual || it.lastSeen.isNotBlank() ||
+                it.location.isNotBlank() || it.attitude.isNotBlank() || it.note.isNotBlank()
+        }
         .sortedWith(
             compareBy<NpcState> { if (it.alive) 0 else 1 }
                 .thenBy { if (it.manual) 1 else 0 }
