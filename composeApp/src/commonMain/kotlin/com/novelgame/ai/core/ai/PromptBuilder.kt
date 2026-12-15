@@ -44,7 +44,7 @@ object PromptBuilder {
             x 附加情报(可选,≤2条; 敌情/危险提示放这里)
             m 长期记忆(仅关键事件,≤30字)  f 标记(可选)
             q 任务变化 [["id","标题","active|done|failed","目标"]]；仅变化时输出
-            k NPC状态变化 [["id或姓名","所在地","态度","备注","alive|dead"]]；仅变化时输出
+            k NPC状态变化 [["id或姓名","所在地","态度","备注","alive|dead"]]；仅变化时输出；新遇到的人物也在这里记录，id 用姓名
             z 新地点 ["+地点id或名称"]；进入/发现新区域时输出
             h 图表(可选，仅在玩家要求数据/关系/进度可视化时输出) {"k":"bar|line|pie|progress","t":"标题","x":["类别"],"s":[["系列",[数值]]],"u":"单位","st":false}；类别与数值≤12
             g 主线提示(仅变化时)  e 结局(仅死亡或通关时)
@@ -73,6 +73,31 @@ object PromptBuilder {
             sb.append("\n\n【世界规则】\n")
             pack.rules.forEachIndexed { i, rule -> sb.append(i + 1).append(". ").append(rule).append('\n') }
         }
+
+        if (pack.mainlines.isNotEmpty()) {
+            sb.append("\n【主线参考】\n")
+            pack.mainlines.take(5).forEach { m ->
+                sb.append("- ")
+                if (m.id.isNotBlank()) sb.append('[').append(m.id.take(16)).append("] ")
+                sb.append(m.title.take(30))
+                if (m.summary.isNotBlank()) sb.append("：").append(m.summary.take(100))
+                sb.append("｜偏离度 ").append(
+                    deviationLabel(if (m.deviation < 0) pack.mainlineDeviation else m.deviation)
+                )
+                if (m.stages.isNotEmpty()) {
+                    sb.append("\n  阶段：").append(m.stages.take(8).joinToString(" → ") { it.take(30) })
+                }
+                if (m.note.isNotBlank()) sb.append("\n  备注：").append(m.note.take(80))
+                sb.append('\n')
+            }
+            sb.append("主线规则：主线是参考骨架，尽量贴近当前活跃主线与玩家道途推进；在偏离度内允许自由发挥。")
+            sb.append("玩家偏离主线时不要生硬拉回，可用 g 主线提示、x 情报或选项给出自然契机，也不要无故抛弃主线。未明确选择主线时，以玩家道途与当前目标为准。\n")
+        } else {
+            sb.append("\n【主线参考】本世界未设置固定主线，按玩家道途与行动自由推进。\n")
+        }
+        sb.append("\n【支线偏离度】").append(deviationLabel(pack.sublineDeviation))
+        sb.append("。支线一次只推进一个事件节点，并服务于人物、主线或世界探索；不要让支线无限诱导新支线（套娃）。")
+        sb.append("达到偏离度上限时收束支线，把选择权还给主线或当前目标。\n")
 
         val statLines = pack.stats.map { "${it.key}=${it.label}(0-${it.max})" }
         val attrLines = pack.attributes.map { "${it.key}=${it.label}" }
@@ -111,11 +136,19 @@ object PromptBuilder {
         }
 
         if (pack.npcs.isNotEmpty()) {
-            sb.append("\n【主要NPC】\n")
+            sb.append("\n【主要配角】\n")
             pack.npcs.forEach { n ->
                 sb.append(n.name)
                 if (n.role.isNotBlank()) sb.append("（").append(n.role).append("）")
+                if (n.faction.isNotBlank()) sb.append("[").append(n.faction).append("]")
                 if (n.desc.isNotBlank()) sb.append('：').append(n.desc.take(40))
+                val extras = buildList {
+                    if (n.personality.isNotBlank()) add("性格：" + n.personality.take(40))
+                    if (n.background.isNotBlank()) add("背景：" + n.background.take(80))
+                    if (n.storyline.isNotBlank()) add("故事线：" + n.storyline.take(120))
+                }
+                if (extras.isNotEmpty()) sb.append("；").append(extras.joinToString("；"))
+                sb.append("；偏离度 ").append(deviationLabel(n.deviation))
                 sb.append('\n')
             }
         }
@@ -204,6 +237,16 @@ object PromptBuilder {
             .sortedByDescending { it.second }
             .take(3)
             .map { it.first.text.take(300) }
+    }
+
+    fun deviationLabel(raw: Int): String {
+        val d = raw.coerceIn(0, 100)
+        return when {
+            d <= 20 -> "$d/100（严格：按设定推进，只允许对话与细节发挥）"
+            d <= 50 -> "$d/100（适度：可补充合理变数与互动，不得改变核心目标与人物设定）"
+            d <= 80 -> "$d/100（宽松：可新增支线、意外与关系变化，但保留主线方向与人物核心）"
+            else -> "$d/100（自由：可大幅改写走向，只需保持世界逻辑自洽）"
+        }
     }
 
     fun summaryPrompt(pack: WorldPack, oldSummary: String, turns: List<GameTurn>): List<ChatMessage> {

@@ -45,6 +45,15 @@ Wasm build needs Binaryen; root build.gradle.kts points its download at `ghfast.
 - **Narrative length is per save.** `SaveGame.narrativeLength` feeds the static system
   prompt (`n` sentence/char limit), not the dynamic tail; changing it must warn that the
   prefix cache is rebuilt. New saves default from `AppSettings.defaultNarrativeLength`.
+- **Mainlines and deviation are pack data.** `WorldPack.mainlines` (optional, capped at 5
+  in prompt), `mainlineDeviation`, and `sublineDeviation` shape AI pacing; NPC
+  `personality/background/storyline/deviation` keep supporting characters consistent.
+  Deviation 0–100: ≤20 strict, ≤50 moderate, ≤80 loose, >80 free. Keep these in the static
+  system prompt, not the dynamic tail.
+- **Characters are local state.** `GameState.npcs` tracks met/firstSeen/lastSeen/manual in
+  addition to role/location/attitude/note/alive. `k`, relations, and narrative mentions
+  mark characters met; the 人物 page can also manually add/remove entries. Never rely on
+  the AI to resend the full roster.
 - **Token accounting is per-turn and cumulative.** Keep provider cache parsing in the AI
   clients (`cachedTokens`, `cacheInputTokens`); store both on `GameTurn` and aggregate into
   `SaveGame.usage`. Never estimate cache hits when the provider omits them.
@@ -64,7 +73,7 @@ Wasm build needs Binaryen; root build.gradle.kts points its download at `ghfast.
 - **Density and font scale share LocalDensity.** `RealmTheme` scales dp with `uiScale`
   and sp with `fontSize`; don't reintroduce fixed typography scaling.
 - **Version comes from BuildInfo.kt.** Format `major.minor.patch(YYYYMMDDNN)`, e.g.
-  `0.7.1(2026121304)`. Keep Android versionName/versionCode, desktop packageVersion,
+  `0.8.0(2026121501)`. Keep Android versionName/versionCode, desktop packageVersion,
   logs, About and `release/Xujie-<version>-<build>-*` artifact names in sync.
 - **Quests, NPC runtime state, timeline and place discovery live in GameState.** AI only
   sends deltas via q/k/z; GameEngine merges, caps and persists. Never let the AI rewrite
@@ -108,10 +117,11 @@ commonTest:       parser/engine/crypto/pack tests
 
 ## Testing / verification
 
-- `desktopTest` (36 tests) covers parser, engine clamps/death/items, quests/NPCs/places/
+- `desktopTest` (38 tests) covers parser, engine clamps/death/items, quests/NPCs/places/
   timeline, SHA-256 vectors, pack validity, WebDAV auto-MKCOL, OkHttp MKCOL/SSE,
   settings-sync and logging redaction, update selection, cache-usage parsing, sealed-pack
-  round-trip/tamper rejection, and narrative-length prompts.
+  round-trip/tamper rejection, narrative-length prompts, mainline/deviation prompts, and
+  character-met tracking.
 - Web needs a local HTTP server with `.wasm` MIME; CORS is required for AI APIs.
 - Chinese fonts are Noto Sans SC and Noto Serif SC subsets in `composeResources/font/`;
   keep the OFL license files.

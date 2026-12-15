@@ -36,6 +36,12 @@ data class WorldPack(
     val endings: List<String> = emptyList(),
     val startingItems: List<String> = emptyList(),
     val statusHint: String = "",
+    /** 可选主线参考；AI 按每条主线的偏离度尽量贴近主线推进。 */
+    val mainlines: List<MainlineDef> = emptyList(),
+    /** 未单独设置偏离度的主线默认值 0~100。 */
+    val mainlineDeviation: Int = 30,
+    /** 支线 / 自由探索偏离度 0~100；越大越允许复杂支线与分支。 */
+    val sublineDeviation: Int = 40,
     /** 加密导入的包只读；不参与序列化，也不会写回明文。 */
     @Transient val sealed: Boolean = false,
 ) {
@@ -180,6 +186,27 @@ data class NpcDef(
     val likes: String = "",
     val startFavor: Int = 0,
     val faction: String = "",
+    /** 性格关键词与行为底线。 */
+    val personality: String = "",
+    /** 背景故事，供 AI 保持角色一致性。 */
+    val background: String = "",
+    /** 主要配角个人故事线的关键节点，可分段。 */
+    val storyline: String = "",
+    /** 角色故事线偏离度 0~100：0 严格按设定，100 可自由改写。 */
+    val deviation: Int = 40,
+)
+
+@Serializable
+data class MainlineDef(
+    val id: String,
+    val title: String,
+    /** 这条主线的整体走向与玩家目标。 */
+    val summary: String = "",
+    /** 可选关键阶段 / 节点，按顺序推进。 */
+    val stages: List<String> = emptyList(),
+    /** 偏离度 0~100：0 严格按主线，100 允许大幅改写；-1 表示使用世界包 mainlineDeviation。 */
+    val deviation: Int = -1,
+    val note: String = "",
 )
 
 @Serializable
@@ -221,6 +248,10 @@ fun WorldPack.validate(): PackValidation {
     val all = stats.map { it.key } + attributes.map { it.key } + resources.map { it.key }
     val dup = all.groupBy { it }.filter { it.value.size > 1 }.keys
     if (dup.isNotEmpty()) errors += "数值 key 重复: ${dup.joinToString()}"
+    if (mainlines.any { it.title.isBlank() }) warnings += "存在缺少标题的主线"
+    if (mainlines.any { it.id.isBlank() }) warnings += "存在缺少 id 的主线"
+    if (mainlines.any { it.deviation !in -1..100 }) warnings += "主线偏离度应在 0~100 之间"
+    if (npcs.any { it.deviation !in 0..100 }) warnings += "NPC 偏离度应在 0~100 之间"
     return PackValidation(errors, warnings)
 }
 

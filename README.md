@@ -2,7 +2,7 @@
 
 由你自己的 AI 驱动的三端文字游戏平台。网页端 + Windows 桌面端 + 安卓端，一套 Kotlin 代码，桌面与手机端使用 Skia 原生渲染，不使用 Electron / WebView。
 
-> 当前版本：`0.7.1(2026121304)` · 桌面 / 安卓 / WebAssembly 三端可编译运行
+> 当前版本：`0.8.0(2026121501)` · 桌面 / 安卓 / WebAssembly 三端可编译运行
 >
 > GitHub：<https://github.com/TheTianQiong/NovelGameWithAI>
 
@@ -23,6 +23,8 @@
 ![AI 配置教程](docs/screenshots/ai-settings.png)
 
 ![服务商列表](docs/screenshots/ai-providers.png)
+
+![人物页](docs/screenshots/characters.png)
 
 ![叙事长度](docs/screenshots/narrative-length.png)
 
@@ -88,6 +90,9 @@
 - **世界包加密导出**：导出时可选择明文或加密；加密包在系统文件中只保存密文，导入后可正常游玩，但应用内不能查看、编辑或再次导出明文。作者需自行保留原始 JSON 源文件。
 - **更新检查**：从 GitHub Releases 检查正式版 / 测试版，启动时自动检查（12 小时一次），支持国内加速前缀与一键打开下载包。
 - **剧情一致性**：本地保存任务、NPC 状态、事件时间线与已解锁地点；历史按「玩家行动 → AI JSON」完整回放，减少人物和事件前后矛盾。
+- **主线参考与偏离度**：世界包可定义多条可选主线（目标、阶段、偏离度）和支线偏离度；提示词按偏离度约束 AI 贴近主线，同时允许在范围内自由发挥，避免支线无限套娃。
+- **主要配角故事线**：世界包 NPC 可填写性格、背景、个人故事线与角色偏离度，AI 会据此保持人设与个人线一致。
+- **人物页**：记录主角从开场到现在遇到的所有人物与 NPC，汇总身份、阵营、地点、态度、好感、备注与故事线；支持自动标记已相遇人物，也可手动登记或补充。
 - **任务面板**：随时查看全部进行中 / 已完成 / 失败任务。
 - **地图迷雾**：当前位置用人物头像标记；未解锁区域模糊加锁，进入新区域后自动解锁。
 - **信息栏停靠**：信息条可固定在自动 / 上方 / 下方 / 左侧 / 右侧。
@@ -174,7 +179,7 @@ WIX_PATH=C:/path/to/wix311 ./gradlew :composeApp:createDistributable \
 
 ## 版本与产物命名
 
-版本格式统一为 `主.次.修订(YYYYMMDDNN)`，例如 `0.7.1(2026121304)`：
+版本格式统一为 `主.次.修订(YYYYMMDDNN)`，例如 `0.8.0(2026121501)`：
 
 - `0` 主版本，`7` 次版本，`0` 修订 / 编译次数
 - `20261213` 为构建日期，`01` 为当天第几个构建
@@ -183,9 +188,9 @@ WIX_PATH=C:/path/to/wix311 ./gradlew :composeApp:createDistributable \
 `scripts/build_all.ps1` 会读取该文件并输出带版本号的产物：
 
 ```
-release/Xujie-0.7.1-2026121304-android-debug.apk
-release/Xujie-0.7.1-2026121304-web.zip
-release/Xujie-0.7.1-2026121304-windows-x64.zip
+release/Xujie-0.8.0-2026121501-android-debug.apk
+release/Xujie-0.8.0-2026121501-web.zip
+release/Xujie-0.8.0-2026121501-windows-x64.zip
 ```
 
 ## 目录

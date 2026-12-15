@@ -69,12 +69,22 @@ object GameEngine {
 
         val relations = pack.npcs.filter { it.startFavor != 0 }.associate { it.id to it.startFavor }
         val path = pack.creation.paths.firstOrNull { it.id == setup.pathId }
+        val openingText = buildString {
+            pack.opening?.scene?.let { append(it).append(' ') }
+            pack.opening?.narr?.let { append(it).append(' ') }
+            pack.opening?.prompt?.let { append(it).append(' ') }
+            pack.opening?.options?.forEach { append(it.text).append(' ') }
+        }
         val npcs = pack.npcs.associate { npc ->
+            val met = npc.name.isNotBlank() && openingText.contains(npc.name)
             npc.id to NpcState(
                 id = npc.id,
                 name = npc.name,
                 role = npc.role,
                 faction = npc.faction,
+                met = met,
+                firstSeen = if (met) pack.opening?.time.orEmpty() else "",
+                lastSeen = if (met) pack.opening?.scene.orEmpty() else "",
             )
         }
         val openingScene = pack.opening?.scene.orEmpty()
@@ -242,6 +252,7 @@ object GameEngine {
             )
             npcs[id] = apply(old)
         }
+        val seenTime = resp.time?.takeIf { it.isNotBlank() } ?: state.timeLabel
         for (u in resp.npcs) {
             mergeNpc(u.id) { old ->
                 old.copy(
@@ -250,14 +261,41 @@ object GameEngine {
                     attitude = u.attitude.ifBlank { old.attitude },
                     note = u.note.ifBlank { old.note },
                     alive = u.alive ?: old.alive,
-                    lastSeen = resp.time ?: state.timeLabel,
+                    met = true,
+                    firstSeen = old.firstSeen.ifBlank { seenTime },
+                    lastSeen = seenTime,
                 )
             }
             val display = npcs[pack.npc(u.id)?.id ?: u.id]?.name ?: u.id
             logs += "人物 $display 状态更新"
         }
         for (key in resp.relations.keys) {
-            mergeNpc(key) { old -> old.copy(lastSeen = resp.time ?: state.timeLabel) }
+            mergeNpc(key) { old ->
+                old.copy(
+                    met = true,
+                    firstSeen = old.firstSeen.ifBlank { seenTime },
+                    lastSeen = seenTime,
+                )
+            }
+        }
+        // 叙事、选项或任务中出现过的已登记人物，自动标记为已相遇。
+        val mentionText = buildString {
+            append(resp.narr).append(' ')
+            resp.scene?.let { append(it).append(' ') }
+            resp.options.forEach { append(it.text).append(' ') }
+            resp.info.forEach { append(it).append(' ') }
+            resp.quests.forEach { append(it.title).append(' ').append(it.objective).append(' ') }
+        }
+        if (mentionText.isNotBlank()) {
+            for ((key, npc) in npcs.toList()) {
+                if (!npc.met && npc.name.isNotBlank() && mentionText.contains(npc.name)) {
+                    npcs[key] = npc.copy(
+                        met = true,
+                        firstSeen = seenTime,
+                        lastSeen = resp.scene ?: state.location,
+                    )
+                }
+            }
         }
 
         val newLocation = resp.scene?.takeIf { it.isNotBlank() } ?: state.location
@@ -400,17 +438,19 @@ object GameEngine {
         }
         if (state.npcs.isNotEmpty()) {
             val runtime = state.npcs.values
-                .filter { it.lastSeen.isNotBlank() || it.location.isNotBlank() || it.attitude.isNotBlank() }
-                .take(6)
+                .filter { it.met || it.manual || it.lastSeen.isNotBlank() || it.location.isNotBlank() || it.attitude.isNotBlank() }
+                .take(8)
             if (runtime.isNotEmpty()) {
                 sb.append("|npc=").append(
                     runtime.joinToString("；") { npc ->
                         buildString {
                             append(npc.name.ifBlank { npc.id })
+                            if (npc.role.isNotBlank()) append('/').append(npc.role.take(12))
                             val favor = state.relations[npc.id]
                             if (favor != null) append(':').append(favor)
                             if (npc.location.isNotBlank()) append('@').append(npc.location.take(20))
                             if (npc.attitude.isNotBlank()) append('(').append(npc.attitude.take(16)).append(')')
+                            if (npc.note.isNotBlank()) append('[').append(npc.note.take(20)).append(']')
                             if (!npc.alive) append(" 已死亡")
                         }
                     }

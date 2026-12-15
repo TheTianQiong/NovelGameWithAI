@@ -7,9 +7,9 @@ package com.novelgame.ai.core
  * Android versionName / 桌面 packageVersion / 产物文件名应与这里保持一致。
  */
 object BuildInfo {
-    const val VERSION = "0.7.1"
-    const val BUILD = "2026121304"
+    const val VERSION = "0.8.0"
+    const val BUILD = "2026121501"
     const val DISPLAY = VERSION + "(" + BUILD + ")"
-    const val VERSION_CODE = 2026121304
+    const val VERSION_CODE = 2026121501
     const val CHANNEL = "stable"
 }

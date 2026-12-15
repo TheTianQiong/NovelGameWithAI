@@ -30,6 +30,11 @@ data class NpcState(
     val note: String = "",
     val alive: Boolean = true,
     val lastSeen: String = "",
+    /** 是否已在剧情中登场 / 被主角遇到。 */
+    val met: Boolean = false,
+    val firstSeen: String = "",
+    /** 玩家在「人物」页手动登记的人物。 */
+    val manual: Boolean = false,
 )
 
 /**

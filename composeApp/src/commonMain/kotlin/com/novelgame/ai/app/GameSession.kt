@@ -8,11 +8,13 @@ import com.novelgame.ai.core.ai.PromptBuilder
 import com.novelgame.ai.core.ai.ResponseParser
 import com.novelgame.ai.core.engine.GameEngine
 import com.novelgame.ai.core.model.GameTurn
+import com.novelgame.ai.core.model.NpcState
 import com.novelgame.ai.core.model.SaveGame
 import com.novelgame.ai.core.model.WorldPack
 import com.novelgame.ai.core.util.estimateMessagesTokens
 import com.novelgame.ai.core.util.estimateTokens
 import com.novelgame.ai.core.util.extractPartialNarrative
+import com.novelgame.ai.core.util.newId
 import com.novelgame.ai.core.util.nowMillis
 import kotlinx.coroutines.launch
 
@@ -79,6 +81,52 @@ class GameSession(
         app.repo.saveGame(save)
         val after = com.novelgame.ai.core.model.NarrativeLengths.of(id).label
         AppLog.info("ai", "存档 ${save.id} 叙事长度：$before → $after（提示词前缀缓存需重建）")
+    }
+
+    /** 在「人物」页手动登记主角遇到的人物；同名人物会补全资料而不是重复创建。 */
+    suspend fun addCharacter(
+        name: String,
+        role: String,
+        faction: String,
+        location: String,
+        attitude: String,
+        note: String,
+    ) {
+        val cleanName = name.trim().take(24)
+        if (cleanName.isBlank()) return
+        val existing = save.state.npcs.values.firstOrNull { it.name == cleanName }
+        val id = existing?.id ?: newId("npc_")
+        val npc = NpcState(
+            id = id,
+            name = cleanName,
+            role = role.trim().take(24).ifBlank { existing?.role.orEmpty() },
+            faction = faction.trim().take(24).ifBlank { existing?.faction.orEmpty() },
+            location = location.trim().take(30).ifBlank { existing?.location.orEmpty() },
+            attitude = attitude.trim().take(24).ifBlank { existing?.attitude.orEmpty() },
+            note = note.trim().take(80).ifBlank { existing?.note.orEmpty() },
+            alive = existing?.alive ?: true,
+            lastSeen = save.state.timeLabel,
+            met = true,
+            firstSeen = existing?.firstSeen?.ifBlank { save.state.timeLabel } ?: save.state.timeLabel,
+            manual = existing?.manual ?: true,
+        )
+        save = save.copy(
+            state = save.state.copy(npcs = save.state.npcs + (id to npc)),
+            updatedAt = nowMillis(),
+        )
+        app.repo.saveGame(save)
+        AppLog.info("game", "登记人物：$cleanName（${save.id}）")
+    }
+
+    suspend fun removeCharacter(id: String) {
+        val npc = save.state.npcs[id] ?: return
+        if (!npc.manual) return
+        save = save.copy(
+            state = save.state.copy(npcs = save.state.npcs - id),
+            updatedAt = nowMillis(),
+        )
+        app.repo.saveGame(save)
+        AppLog.info("game", "移除手动人物：${npc.name}（${save.id}）")
     }
 
     fun canAct(): Boolean = !busy && ending == null

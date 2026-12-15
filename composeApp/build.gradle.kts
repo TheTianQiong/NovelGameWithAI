@@ -102,8 +102,8 @@ android {
         applicationId = "com.novelgame.ai"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2026121304
-        versionName = "0.7.1(2026121304)"
+        versionCode = 2026121501
+        versionName = "0.8.0(2026121501)"
     }
 
     sourceSets["main"].manifest.srcFile("src/androidMain/AndroidManifest.xml")
@@ -137,7 +137,7 @@ compose.desktop {
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi,
             )
             packageName = "XujieNovelGame"
-            packageVersion = "0.7.1"
+            packageVersion = "0.8.0"
             description = "叙界 · AI 文字游戏平台"
             vendor = "NovelGameWithAI"
             windows {

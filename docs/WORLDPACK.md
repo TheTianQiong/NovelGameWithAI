@@ -70,6 +70,9 @@
 | `tagline` | String | 一句话卖点 |
 | `theme` | Object | 配色，见第 3 节 |
 | `rules` | String[] | 硬性叙事规则，进入系统提示词 |
+| `mainlines` | MainlineDef[] | 可选主线参考，见第 8.1 节 |
+| `mainlineDeviation` | Int | 主线默认偏离度 0~100，默认 30 |
+| `sublineDeviation` | Int | 支线/自由探索偏离度 0~100，默认 40 |
 | `opening` | Object? | 本地开场，见第 5 节 |
 | `openingScenes` | String[] | 备用开场素材（预留） |
 | `creation` | Object | 创角配置，见第 4 节 |
@@ -262,13 +265,41 @@
   "desc": "28岁，喜烈酒与真心；忌惮背叛胜过死亡。",
   "likes": "并肩作战、以命相交",
   "startFavor": 0,
-  "faction": "佣兵"
+  "faction": "佣兵",
+  "personality": "重义气、直率、嗜酒，最恨背叛",
+  "background": "退伍后做自由佣兵，欠过铁蛇人情。",
+  "storyline": "被追债 → 与玩家并肩 → 在终局前选择立场",
+  "deviation": 40
 }
 ```
 
 - 好感范围 0~120。
 - 客户端关系面板会显示所有 NPC；`startFavor` 非 0 时初始化。
 - `desc` 与 `likes` 会进入系统提示词，建议每条 ≤40 字。
+- `personality`（性格，≤40 字）、`background`（背景，≤80 字）、`storyline`（个人故事线，≤120 字）会进入系统提示词，帮助 AI 保持主要配角的人设与个人故事线一致。
+- `deviation` 是该角色故事线的偏离度 0~100，默认 40。0~20 严格按设定，21~50 适度发挥，51~80 可新增支线与关系变化，81~100 可大幅改写；无论偏离度如何，都应保留人物核心性格。
+
+## 8.1 主线参考与偏离度
+
+```json
+"mainlineDeviation": 30,
+"sublineDeviation": 40,
+"mainlines": [
+  {
+    "id": "overthrow",
+    "title": "推翻公司",
+    "summary": "追查意识上传计划，最终攻入荒坂塔。",
+    "stages": ["在底层站稳脚跟", "拿到关键证据", "集结盟友", "最终抉择"],
+    "deviation": 30,
+    "note": "适合道途：推翻公司"
+  }
+]
+```
+
+- `mainlines` 是可选的主线骨架，最多 5 条进入系统提示词；每条可写 `id`、`title`、`summary`、`stages`、`deviation`、`note`。
+- 主线偏离度表示 AI 可以在多大程度上偏离主线：0~20 严格遵守，21~50 可补充合理变数，51~80 可引入支线与意外但保留主线方向，81~100 可大幅改写。条目未写 `deviation` 时用世界包的 `mainlineDeviation`。
+- `sublineDeviation` 控制支线复杂度：数值越低，AI 越倾向收束支线；数值越高，越允许支线分化。提示词会要求支线服务于主线/人物/探索，并避免“支线无限诱导新支线”。
+- 偏离度过高时主线约束会变弱；想让 AI 紧跟主线，建议主线偏离度设为 20~35、支线偏离度设为 20~40。
 
 ## 9. 地点与危险等级
 

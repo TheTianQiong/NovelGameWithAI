@@ -6,7 +6,9 @@ import com.novelgame.ai.core.crypto.PackSeal
 import com.novelgame.ai.core.engine.GameEngine
 import com.novelgame.ai.core.model.CharacterSetup
 import com.novelgame.ai.core.model.GameTurn
+import com.novelgame.ai.core.model.MainlineDef
 import com.novelgame.ai.core.model.NarrativeLengths
+import com.novelgame.ai.core.model.NpcDef
 import com.novelgame.ai.core.model.NpcUpdate
 import com.novelgame.ai.core.model.SaveGame
 import com.novelgame.ai.core.model.PlaceDef
@@ -407,6 +409,73 @@ class NarrativeLengthPromptTest {
         val long = system(NarrativeLengths.LONG)
         assertTrue(long.contains("≤500字"))
         assertTrue(long.contains("6~10句"))
+    }
+}
+
+class MainlinePromptTest {
+    @Test
+    fun promptIncludesMainlineSublineDeviationAndNpcStory() {
+        val pack = minimalPack().copy(
+            mainlines = listOf(
+                MainlineDef(
+                    id = "m1",
+                    title = "夺回王座",
+                    summary = "集结旧部，夺回王国。",
+                    stages = listOf("集结旧部", "攻入王城"),
+                    deviation = 15,
+                )
+            ),
+            sublineDeviation = 60,
+            npcs = listOf(
+                NpcDef(
+                    id = "n1",
+                    name = "盟友",
+                    role = "旧贵族",
+                    personality = "谨慎多疑",
+                    background = "曾被流放北境",
+                    storyline = "背叛与救赎",
+                    deviation = 25,
+                )
+            ),
+        )
+        val system = PromptBuilder.systemPrompt(pack)
+        assertTrue(system.contains("【主线参考】"))
+        assertTrue(system.contains("夺回王座"))
+        assertTrue(system.contains("集结旧部 → 攻入王城"))
+        assertTrue(system.contains("15/100（严格"))
+        assertTrue(system.contains("【支线偏离度】60/100（宽松"))
+        assertTrue(system.contains("性格：谨慎多疑"))
+        assertTrue(system.contains("背景：曾被流放北境"))
+        assertTrue(system.contains("故事线：背叛与救赎"))
+        assertTrue(system.contains("25/100（适度"))
+    }
+}
+
+class CharacterTrackingTest {
+    @Test
+    fun mentionsAndKUpdatesMarkCharactersMet() {
+        val pack = minimalPack().copy(
+            npcs = listOf(NpcDef("n1", "凯"), NpcDef("n2", "零"))
+        )
+        var state = GameEngine.createState(
+            pack,
+            CharacterSetup("x", "", "男", 20, "", "o1", "p1", emptyList(), mapOf("str" to 5)),
+        )
+        assertFalse(state.npcs.getValue("n1").met)
+        assertFalse(state.npcs.getValue("n2").met)
+
+        val resp = TurnResponse(
+            time = "第二日",
+            narr = "凯推门走进酒馆。",
+            npcs = listOf(NpcUpdate(id = "陌生人", location = "酒馆", attitude = "警惕", note = "新面孔")),
+        )
+        state = GameEngine.apply(pack, state, resp).state
+        assertTrue(state.npcs.getValue("n1").met)
+        assertEquals("凯", state.npcs.getValue("n1").name)
+        val stranger = assertNotNull(state.npcs["陌生人"])
+        assertTrue(stranger.met)
+        assertEquals("酒馆", stranger.location)
+        assertFalse(state.npcs.getValue("n2").met)
     }
 }
 

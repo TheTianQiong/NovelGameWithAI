@@ -308,6 +308,18 @@ private const val NEW_PACK_TEMPLATE = """
     "不替玩家做决定；重大事件只以选项出现。",
     "世界残酷，死亡不可逆，不暗中放水。"
   ],
+  "mainlineDeviation": 30,
+  "sublineDeviation": 40,
+  "mainlines": [
+    {
+      "id": "main-1",
+      "title": "主线标题",
+      "summary": "这条主线的大致走向与玩家目标。",
+      "stages": ["开端", "转折", "终局"],
+      "deviation": 30,
+      "note": "可选的补充说明"
+    }
+  ],
   "opening": {
     "time": "第一日",
     "scene": "未知之地",
@@ -364,7 +376,17 @@ private const val NEW_PACK_TEMPLATE = """
     {"label": "帮助", "action": "local:help"}
   ],
   "npcs": [
-    {"id": "n1", "name": "某人", "role": "身份", "desc": "一句话描述。", "likes": "喜欢什么"}
+    {
+      "id": "n1",
+      "name": "某人",
+      "role": "身份",
+      "desc": "一句话描述。",
+      "likes": "喜欢什么",
+      "personality": "冷静、守诺，讨厌背叛",
+      "background": "这个人物过去的经历与来历。",
+      "storyline": "个人故事线：初遇 → 试探 → 共同目标 → 结局分支。",
+      "deviation": 40
+    }
   ],
   "places": [
     {"id": "pl1", "name": "起点", "level": "安全", "desc": "你醒来的地方。", "danger": 1}

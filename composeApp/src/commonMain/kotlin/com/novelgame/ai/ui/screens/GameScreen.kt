@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Map
@@ -89,6 +91,7 @@ import com.novelgame.ai.core.model.ChartSeries
 import com.novelgame.ai.core.model.GameOption
 import com.novelgame.ai.core.model.GameTurn
 import com.novelgame.ai.core.model.NarrativeLengths
+import com.novelgame.ai.core.model.NpcState
 import com.novelgame.ai.core.model.QuickAction
 import com.novelgame.ai.core.model.TurnChart
 import com.novelgame.ai.core.model.WorldPack
@@ -115,7 +118,7 @@ import com.novelgame.ai.ui.theme.parseColor
 import com.novelgame.ai.ui.theme.palette
 import kotlinx.coroutines.launch
 
-private enum class GameModal { Status, Quests, Inventory, Relations, Map, Saves, Ai, Narrative, Help, Menu }
+private enum class GameModal { Status, Characters, Quests, Inventory, Relations, Map, Saves, Ai, Narrative, Help, Menu }
 
 @Composable
 fun GameScreen() {
@@ -1063,9 +1066,12 @@ private fun GameInputBar(
     val focus = remember { FocusRequester() }
     val commands = remember(pack.id, pack.commands) {
         val base = if (pack.commands.isNotEmpty()) pack.commands else defaultCommands()
-        if (base.none { it.action == "local:quests" || it.action == "local:quest" }) {
+        val withQuests = if (base.none { it.action == "local:quests" || it.action == "local:quest" }) {
             base + QuickAction("任务", "local:quests")
         } else base
+        if (withQuests.none { it.action == "local:characters" || it.action == "local:people" }) {
+            withQuests + QuickAction("人物", "local:characters")
+        } else withQuests
     }
     fun send() {
         val text = session.draft
@@ -1079,6 +1085,7 @@ private fun GameInputBar(
             "local:quests", "local:quest" -> onOpen(GameModal.Quests)
             "local:inventory" -> onOpen(GameModal.Inventory)
             "local:relations" -> onOpen(GameModal.Relations)
+            "local:characters", "local:people" -> onOpen(GameModal.Characters)
             "local:map" -> onOpen(GameModal.Map)
             "local:saves" -> onOpen(GameModal.Saves)
             "local:help" -> onOpen(GameModal.Help)
@@ -1168,6 +1175,7 @@ private fun defaultCommands(): List<QuickAction> = listOf(
     QuickAction("任务", "local:quests"),
     QuickAction("背包", "local:inventory"),
     QuickAction("关系", "local:relations"),
+    QuickAction("人物", "local:characters"),
     QuickAction("地图", "local:map"),
     QuickAction("存档", "local:saves"),
     QuickAction("帮助", "local:help"),
@@ -1190,6 +1198,9 @@ private fun GameModalHost(
             RelationsPanel(pack, session.state, p)
             Spacer(Modifier.height(12.dp))
             InventoryPanel(session.state, p)
+        }
+        GameModal.Characters -> Modal("人物", p, onClose) {
+            CharactersContent(pack, session, p)
         }
         GameModal.Quests -> Modal("任务", p, onClose) {
             QuestPanel(session.state, p)
@@ -1241,6 +1252,7 @@ private fun GameModalHost(
         )
         GameModal.Menu -> Modal("菜单", p, onClose, accent = p.accentBright) {
             MenuRow("状态与关系", "查看当前数值、异常与好感", Icons.Outlined.Person, p) { onSwitch(GameModal.Status) }
+            MenuRow("人物", "从开场到现在遇到的人物、NPC 与相关资料", Icons.Outlined.Group, p) { onSwitch(GameModal.Characters) }
             MenuRow("任务", "进行中、已完成与失败的任务", Icons.Outlined.Checklist, p) { onSwitch(GameModal.Quests) }
             MenuRow("背包", "查看物品", Icons.Outlined.Inventory2, p) { onSwitch(GameModal.Inventory) }
             MenuRow("存档 / 读档", "本地保存，或读取其他存档", Icons.Outlined.Save, p) { onSwitch(GameModal.Saves) }
@@ -1331,6 +1343,205 @@ private fun SavesContent(session: GameSession, p: Palette, onClose: () -> Unit) 
                 )
                 Spacer(Modifier.height(8.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun CharactersContent(pack: WorldPack, session: GameSession, p: Palette) {
+    val app = LocalApp.current
+    val state = session.state
+    var showAdd by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var role by remember { mutableStateOf("") }
+    var faction by remember { mutableStateOf("") }
+    var location by remember { mutableStateOf("") }
+    var attitude by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+
+    val met = state.npcs.values
+        .filter { it.met || it.manual }
+        .sortedWith(
+            compareBy<NpcState> { if (it.alive) 0 else 1 }
+                .thenBy { if (it.manual) 1 else 0 }
+                .thenBy { it.name }
+        )
+
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PrimaryButton("添加人物", p) {
+                showAdd = !showAdd
+            }
+            Spacer(Modifier.width(10.dp))
+            HintText("从开场到现在已记录 ${met.size} 位人物", p, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        if (showAdd) {
+            NeonPanel(p, title = "登记人物", subtitle = "本地记录", accent = p.pink) {
+                DarkField(name, { name = it }, "姓名 *", p, placeholder = "例如：酒馆老板 老周")
+                Spacer(Modifier.height(6.dp))
+                DarkField(role, { role = it }, "身份 / 职业", p, placeholder = "例如：情报贩子")
+                Spacer(Modifier.height(6.dp))
+                DarkField(faction, { faction = it }, "阵营 / 所属", p)
+                Spacer(Modifier.height(6.dp))
+                DarkField(location, { location = it }, "所在地点", p)
+                Spacer(Modifier.height(6.dp))
+                DarkField(attitude, { attitude = it }, "态度", p, placeholder = "例如：警惕 / 友善")
+                Spacer(Modifier.height(6.dp))
+                DarkField(note, { note = it }, "备注", p, placeholder = "外貌、关系、已知信息……")
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryButton("保存人物", p, enabled = name.isNotBlank()) {
+                        val n = name
+                        val r = role
+                        val f = faction
+                        val l = location
+                        val a = attitude
+                        val no = note
+                        app.scope.launch {
+                            session.addCharacter(n, r, f, l, a, no)
+                            app.refreshSaves()
+                        }
+                        name = ""
+                        role = ""
+                        faction = ""
+                        location = ""
+                        attitude = ""
+                        note = ""
+                        showAdd = false
+                        app.notify("已登记人物")
+                    }
+                    GhostButton("取消", p) { showAdd = false }
+                }
+            }
+            Spacer(Modifier.height(9.dp))
+        }
+
+        if (met.isEmpty()) {
+            HintText(
+                "还没有已相遇的人物。剧情中 NPC 出现或互动后，AI 会通过 k 字段自动记录；也可以点「添加人物」手动登记。",
+                p,
+            )
+        }
+        met.forEach { npc ->
+            CharacterCard(pack, npc, state.relations[npc.id], p) {
+                app.scope.launch {
+                    session.removeCharacter(npc.id)
+                    app.refreshSaves()
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        HintText("人物资料随存档保存；已登记人物会通过紧凑状态行进入后续上下文，帮助 AI 保持人物一致。", p)
+    }
+}
+
+@Composable
+private fun CharacterCard(
+    pack: WorldPack,
+    npc: NpcState,
+    favor: Int?,
+    p: Palette,
+    onRemove: () -> Unit,
+) {
+    val def = pack.npc(npc.id) ?: pack.npc(npc.name)
+    val shape = RoundedCornerShape(10.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(p.panelAlt.copy(alpha = 0.55f))
+            .border(1.dp, p.border, shape)
+            .padding(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(p.pink.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    npc.name.take(1).ifBlank { "?" },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = p.pink,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.width(9.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        npc.name.ifBlank { npc.id },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!npc.alive) {
+                        Spacer(Modifier.width(5.dp))
+                        Pill("已死亡", p.danger, p)
+                    }
+                    if (npc.manual) {
+                        Spacer(Modifier.width(5.dp))
+                        Pill("手动", p.accent, p)
+                    }
+                }
+                val meta = listOfNotNull(
+                    npc.role.takeIf { it.isNotBlank() },
+                    npc.faction.takeIf { it.isNotBlank() },
+                ).joinToString(" · ")
+                if (meta.isNotBlank()) {
+                    Text(meta, style = MaterialTheme.typography.labelSmall, color = p.muted)
+                }
+            }
+            if (favor != null) {
+                Text(
+                    "好感 $favor",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = p.pink,
+                )
+            }
+        }
+        val details = buildList {
+            if (npc.location.isNotBlank()) add("所在地：${npc.location}")
+            if (npc.attitude.isNotBlank()) add("态度：${npc.attitude}")
+            if (npc.note.isNotBlank()) add("备注：${npc.note}")
+            if (npc.firstSeen.isNotBlank()) add("初遇：${npc.firstSeen}")
+            if (npc.lastSeen.isNotBlank() && npc.lastSeen != npc.firstSeen) add("最近：${npc.lastSeen}")
+        }
+        if (details.isNotEmpty()) {
+            Spacer(Modifier.height(5.dp))
+            Text(
+                details.joinToString("\n"),
+                style = MaterialTheme.typography.bodySmall,
+                color = p.text,
+            )
+        }
+        if (def != null) {
+            val extra = buildList {
+                if (def.personality.isNotBlank()) add("性格：${def.personality.take(60)}")
+                if (def.background.isNotBlank()) add("背景：${def.background.take(100)}")
+                if (def.storyline.isNotBlank()) add("故事线：${def.storyline.take(140)}")
+            }
+            if (extra.isNotEmpty()) {
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    extra.joinToString("\n"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = p.muted,
+                )
+            }
+            if (def.deviation != 40 || def.storyline.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "人物故事偏离度：${com.novelgame.ai.core.ai.PromptBuilder.deviationLabel(def.deviation)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = p.gold,
+                )
+            }
+        }
+        if (npc.manual) {
+            Spacer(Modifier.height(4.dp))
+            GhostButton("移除手动人物", p, onClick = onRemove)
         }
     }
 }
